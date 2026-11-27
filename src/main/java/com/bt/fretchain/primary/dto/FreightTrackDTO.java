@@ -95,6 +95,10 @@ public class FreightTrackDTO {
         private Double driverLat;
         private Double driverLng;
         private java.time.LocalDateTime driverLocationAt;
+        /** Everything the customer filled when placing the order, grouped by topic (differs per order type). */
+        private List<OfferDTO.Section> sections = new ArrayList<>();
+        private String instructions;
+        private java.time.LocalDateTime pickupDateTime;
         /** Pickup and delivery records (photos, condition, who signed); the signature drawing itself is not sent. */
         private List<ProofDTO.View> proofs = new ArrayList<>();
     }

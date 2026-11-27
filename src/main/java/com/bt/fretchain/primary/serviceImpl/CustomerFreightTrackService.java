@@ -45,6 +45,7 @@ public class CustomerFreightTrackService {
     private final OfferService offers;
     private final OrderNotifier notifier;
     private final ProofService proofService;
+    private final OrderInfoBuilder info;
 
     @Transactional(readOnly = true)
     public DataTableResponsePacket<Card> list(ListRequest req, SystemUser customer) {
@@ -100,6 +101,12 @@ public class CustomerFreightTrackService {
             t.setDriverLng(o.getDriver().getCurrentLng());
             t.setDriverLocationAt(o.getDriver().getLastLocationUpdatedAt());
         }
+        // what the customer entered: cargo, handling, sites, documents ... (same blocks the driver sees)
+        com.bt.fretchain.primary.dto.OfferDTO.View detail = new com.bt.fretchain.primary.dto.OfferDTO.View();
+        info.fill(detail, o);
+        t.setSections(detail.getSections());
+        t.setInstructions(detail.getInstructions());
+        t.setPickupDateTime(o.getPickupDateTime());
         for (var pv : proofService.forOrder(o)) {
             pv.setSignatureSvg(null);
             t.getProofs().add(pv);

@@ -71,7 +71,8 @@ public class OrderInfoBuilder {
                 OfferDTO.Item it = new OfferDTO.Item();
                 it.setName(pretty(doc.getDocumentType() == null ? "Document" : doc.getDocumentType().name()));
                 it.setUrl(doc.getFileUrl());
-                if (doc.getDocumentType() != null && doc.getDocumentType().name().equals("CARGO_IMAGE")) it.setImageUrl(doc.getFileUrl());
+                // pictures (cargo photos, a photographed packing list ...) open in the app's zoomable viewer; PDFs open as a link
+                if (isPicture(doc)) it.setImageUrl(doc.getFileUrl());
                 d.getItems().add(it);
             }
             sections.add(d);
@@ -224,6 +225,12 @@ public class OrderInfoBuilder {
     }
 
     // ================================================================ helpers
+
+    private static boolean isPicture(FreightOrderDocument doc) {
+        if (doc.getDocumentType() != null && doc.getDocumentType().name().equals("CARGO_IMAGE")) return true;
+        String u = doc.getFileUrl() == null ? "" : doc.getFileUrl().toLowerCase().split("\\?")[0];
+        return u.matches(".*\\.(jpe?g|png|webp|gif|heic)$") || u.contains("/image/upload/") && !u.endsWith(".pdf");
+    }
 
     private static OfferDTO.Section section(String key, String title) {
         OfferDTO.Section s = new OfferDTO.Section();

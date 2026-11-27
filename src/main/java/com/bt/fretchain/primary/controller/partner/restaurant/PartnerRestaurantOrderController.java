@@ -8,6 +8,7 @@ import com.bt.fretchain.primary.pojo.SystemUser;
 import com.bt.fretchain.primary.pojo.enums.RestaurantActivity;
 import com.bt.fretchain.primary.pojo.enums.StoreType;
 import com.bt.fretchain.primary.serviceImpl.RestaurantAccessService;
+import com.bt.fretchain.primary.serviceImpl.OrderAlertService;
 import com.bt.fretchain.primary.serviceImpl.StoreOrderPartnerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +22,20 @@ import org.springframework.web.bind.annotation.*;
 public class PartnerRestaurantOrderController extends _BaseController {
 
     private final StoreOrderPartnerService service;
+    private final OrderAlertService alerts;
     private final RestaurantAccessService access;
 
     @PostMapping("/list")
     public ResponseEntity<ResponseData> list(@Valid @RequestBody StoreOrderDTO.PartnerListRequest request) {
         RestaurantStaff staff = access.require(getLoggedInUser(), RestaurantActivity.ORDER_VIEW);
         return ok(service.list(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), request, access.has(staff, RestaurantActivity.ORDER_STATUS)), "record.list.fetched");
+    }
+
+    /** New-order popup + sound: orders placed with this store after `since` (the serverTime of the previous call). */
+    @GetMapping("/alerts")
+    public ResponseEntity<ResponseData> alerts(@RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime since) {
+        RestaurantStaff staff = access.require(getLoggedInUser(), RestaurantActivity.ORDER_VIEW);
+        return ok(alerts.forStore(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), since), "record.list.fetched");
     }
 
     @GetMapping("/summary")

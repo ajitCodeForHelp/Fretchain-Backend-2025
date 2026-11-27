@@ -100,8 +100,10 @@ public class DriverNotificationServiceImpl
                             .setPriority(com.google.firebase.messaging.AndroidConfig.Priority.HIGH)
                             .setTtl(120_000L)
                             .setNotification(com.google.firebase.messaging.AndroidNotification.builder()
-                                    .setChannelId("orders")
-                                    .setSound("default")
+                                    // "orders_v2" is the driver app's loud channel with the ringing "new_order" sound
+                                    // (a channel's sound cannot be changed once created, hence a new id)
+                                    .setChannelId("orders_v2")
+                                    .setSound("new_order")
                                     .setPriority(com.google.firebase.messaging.AndroidNotification.Priority.MAX)
                                     .build())
                             .build())

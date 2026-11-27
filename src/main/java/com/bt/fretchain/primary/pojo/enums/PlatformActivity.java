@@ -36,7 +36,7 @@ public enum PlatformActivity {
     public enum Menu {
         DASHBOARD("dashboard"),
         FINANCE(),
-        ORDER("freight-order", "store-order", "dispatch"),
+        ORDER("freight-order", "store-order", "dispatch", "order-alert"),
         BANNER("banner"),
         COUPON("coupon"),
         CATEGORY("category", "sub-category"),

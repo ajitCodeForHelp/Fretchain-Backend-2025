@@ -8,6 +8,7 @@ import com.bt.fretchain.primary.pojo.SystemUser;
 import com.bt.fretchain.primary.pojo.enums.ShopActivity;
 import com.bt.fretchain.primary.pojo.enums.StoreType;
 import com.bt.fretchain.primary.serviceImpl.ShopAccessService;
+import com.bt.fretchain.primary.serviceImpl.OrderAlertService;
 import com.bt.fretchain.primary.serviceImpl.StoreOrderPartnerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +22,20 @@ import org.springframework.web.bind.annotation.*;
 public class PartnerShopOrderController extends _BaseController {
 
     private final StoreOrderPartnerService service;
+    private final OrderAlertService alerts;
     private final ShopAccessService access;
 
     @PostMapping("/list")
     public ResponseEntity<ResponseData> list(@Valid @RequestBody StoreOrderDTO.PartnerListRequest request) {
         ShopStaff staff = access.require(getLoggedInUser(), ShopActivity.ORDER_VIEW);
         return ok(service.list(StoreType.SHOP, staff.getShop().getRecordId(), request, access.has(staff, ShopActivity.ORDER_STATUS)), "record.list.fetched");
+    }
+
+    /** New-order popup + sound: orders placed with this store after `since` (the serverTime of the previous call). */
+    @GetMapping("/alerts")
+    public ResponseEntity<ResponseData> alerts(@RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.LocalDateTime since) {
+        ShopStaff staff = access.require(getLoggedInUser(), ShopActivity.ORDER_VIEW);
+        return ok(alerts.forStore(StoreType.SHOP, staff.getShop().getRecordId(), since), "record.list.fetched");
     }
 
     @GetMapping("/summary")
