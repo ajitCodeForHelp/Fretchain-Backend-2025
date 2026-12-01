@@ -58,6 +58,29 @@ public class PartnerRestaurantOrderController extends _BaseController {
         return ok(service.updateStatus(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), uuid, request, user), "status.updated");
     }
 
+    /** Ready drivers around the store, its own fleet first. Needs ORDER_STATUS. */
+    @GetMapping("/{uuid}/drivers")
+    public ResponseEntity<ResponseData> drivers(@PathVariable String uuid, @RequestParam(required = false) Double radiusKm) {
+        RestaurantStaff staff = access.require(getLoggedInUser(), RestaurantActivity.ORDER_STATUS);
+        return ok(service.storeDriverCandidates(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), uuid, radiusKm), "record.fetched");
+    }
+
+    /** Offer the order to a driver (empty driverUuid takes the driver off). */
+    @PatchMapping("/{uuid}/driver")
+    public ResponseEntity<ResponseData> assignDriver(@PathVariable String uuid, @RequestBody StoreOrderDTO.AssignDriver request) {
+        SystemUser user = getLoggedInUser();
+        RestaurantStaff staff = access.require(user, RestaurantActivity.ORDER_STATUS);
+        return ok(service.storeAssignDriver(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), uuid, request.getDriverUuid(), user), "status.updated");
+    }
+
+    /** Dispatch to the nearest ready driver, the store's own fleet first. */
+    @PatchMapping("/{uuid}/driver/auto")
+    public ResponseEntity<ResponseData> autoAssignDriver(@PathVariable String uuid) {
+        SystemUser user = getLoggedInUser();
+        RestaurantStaff staff = access.require(user, RestaurantActivity.ORDER_STATUS);
+        return ok(service.storeAutoAssign(StoreType.RESTAURANT, staff.getRestaurant().getRecordId(), uuid, user), "status.updated");
+    }
+
     private ResponseEntity<ResponseData> ok(Object data, String message) {
         return ResponseEntity.ok(ResponseData.builder().statusCode(200).message(message).data(data).build());
     }

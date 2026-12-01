@@ -41,6 +41,12 @@ public enum RestaurantActivity {
     FLEET_EDIT("FLEET", Action.EDIT),
     FLEET_STATUS("FLEET", Action.STATUS),
 
+    // the store's own coupons: they work for this store's orders only, and the store funds the discount
+    COUPON_VIEW("COUPON", Action.VIEW),
+    COUPON_ADD("COUPON", Action.ADD),
+    COUPON_EDIT("COUPON", Action.EDIT),
+    COUPON_STATUS("COUPON", Action.STATUS),
+
     ROLE_VIEW("ROLE", Action.VIEW),
     ROLE_ADD("ROLE", Action.ADD),
     ROLE_EDIT("ROLE", Action.EDIT),

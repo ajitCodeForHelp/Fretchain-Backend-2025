@@ -137,7 +137,7 @@ public class StoreOrderService {
         // ---- coupon
         BigDecimal discount = BigDecimal.ZERO;
         if (req.getCouponCode() != null && !req.getCouponCode().isBlank()) {
-            Object[] result = applyCoupon(req.getCouponCode().trim(), subtotal, customer);
+            Object[] result = applyCoupon(req.getCouponCode().trim(), subtotal, customer, r);
             if (result[0] instanceof Issue issue) {
                 q.setCouponIssue(issue);
             } else {
@@ -222,7 +222,7 @@ public class StoreOrderService {
     }
 
     /** Returns {Issue} when the coupon cannot be used, or {Coupon, discountAmount}. */
-    private Object[] applyCoupon(String code, BigDecimal subtotal, SystemUser customer) {
+    private Object[] applyCoupon(String code, BigDecimal subtotal, SystemUser customer, Resolved r) {
         Coupon c = couponRepository.findByCouponCodeIgnoreCaseAndDeletedFalse(code).orElse(null);
         if (c == null) {
             return new Object[]{new Issue("COUPON_NOT_FOUND", null, null, null)};
@@ -230,6 +230,10 @@ public class StoreOrderService {
         LocalDateTime now = LocalDateTime.now();
         if (!c.isActive()) {
             return new Object[]{new Issue("COUPON_INACTIVE", null, null, null)};
+        }
+        // a store's own coupon works only for that store; a platform coupon only for the order types it is meant for
+        if (!couponFits(c, r.shop == null ? null : r.shop.getRecordId(), r.restaurant == null ? null : r.restaurant.getRecordId())) {
+            return new Object[]{new Issue("COUPON_NOT_APPLICABLE", null, null, null)};
         }
         if (c.getStartDate() != null && c.getStartDate().isAfter(now)) {
             return new Object[]{new Issue("COUPON_NOT_STARTED", null, null, null)};
@@ -260,10 +264,34 @@ public class StoreOrderService {
         return new Object[]{c, discount};
     }
 
-    /** Coupons the customer could use now (for the "apply coupon" screen). */
+    /** Does the coupon work for an order of this store? (shop id or restaurant id, the other null) */
+    private static boolean couponFits(Coupon c, Long shopId, Long restaurantId) {
+        if (c.getShop() != null && (shopId == null || !c.getShop().getRecordId().equals(shopId))) return false;
+        if (c.getRestaurant() != null && (restaurantId == null || !c.getRestaurant().getRecordId().equals(restaurantId))) return false;
+        return c.appliesTo(shopId != null ? DeliveryService.SHOP_DELIVERY : DeliveryService.FOOD_DELIVERY);
+    }
+
+    /**
+     * Coupons the customer could use now (for the "apply coupon" screen). With a store given, only the coupons that work
+     * for that store: platform coupons for its order type plus the store's own. Without one, platform coupons for shop / food.
+     */
     @Transactional(readOnly = true)
-    public List<CouponInfo> availableCoupons(SystemUser customer) {
+    public List<CouponInfo> availableCoupons(SystemUser customer, StoreType type, String storeUuid) {
         requireCustomer(customer);
+        Long shopId = null;
+        Long restaurantId = null;
+        if (type != null && storeUuid != null && !storeUuid.isBlank()) {
+            if (type == StoreType.SHOP) {
+                shopId = shopRepository.findByUuidAndDeletedFalse(storeUuid).map(ShopMaster::getRecordId).orElse(null);
+            } else {
+                restaurantId = restaurantRepository.findByUuidAndDeletedFalse(storeUuid).map(RestaurantMaster::getRecordId).orElse(null);
+            }
+        } else if (type != null) {
+            shopId = type == StoreType.SHOP ? -1L : null;     // no store: only platform coupons for this type
+        }
+        final Long sid = shopId;
+        final Long rid = restaurantId;
+        final boolean anyStore = type == null;
         LocalDateTime now = LocalDateTime.now();
         List<CouponInfo> result = new ArrayList<>();
         for (Coupon c : couponRepository.findAll()) {
@@ -272,6 +300,12 @@ public class StoreOrderService {
                     || (c.getEndDate() != null && c.getEndDate().isBefore(now))
                     || (c.getUsageLimit() != null && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit())) {
                 continue;
+            }
+            if (!anyStore && !couponFits(c, sid, rid)) {
+                continue;
+            }
+            if (anyStore && c.ownedByStore()) {
+                continue;   // a store's coupon is shown only inside that store
             }
             if (c.getPerCustomerLimit() != null && couponUsageRepository
                     .countByCoupon_RecordIdAndCustomer_RecordIdAndDeletedFalse(c.getRecordId(), customer.getRecordId()) >= c.getPerCustomerLimit()) {

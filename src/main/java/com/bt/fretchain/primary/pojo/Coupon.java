@@ -7,6 +7,8 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "coupons")
@@ -56,4 +58,32 @@ public class Coupon extends BaseEntity {
 
     @Column(name = "end_date")
     private LocalDateTime endDate;
+
+    /**
+     * Which orders the coupon works for: FREIGHT, SHOP_DELIVERY (shop orders), FOOD_DELIVERY (restaurant orders).
+     * Empty = every type. A coupon owned by a store (shop / restaurant below) works only for that store's orders.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "coupon_applies_to", joinColumns = @JoinColumn(name = "coupon_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "service", length = 30)
+    private Set<com.bt.fretchain.primary.pojo.enums.DeliveryService> appliesTo = new LinkedHashSet<>();
+
+    /** Set when a shop created the coupon: it works for this shop only (and the shop funds the discount). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "shop_id")
+    private ShopMaster shop;
+
+    /** Set when a restaurant created the coupon: it works for this restaurant only. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "restaurant_id")
+    private RestaurantMaster restaurant;
+
+    public boolean ownedByStore() {
+        return shop != null || restaurant != null;
+    }
+
+    public boolean appliesTo(com.bt.fretchain.primary.pojo.enums.DeliveryService service) {
+        return appliesTo == null || appliesTo.isEmpty() || appliesTo.contains(service);
+    }
 }

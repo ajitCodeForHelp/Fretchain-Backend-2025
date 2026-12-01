@@ -29,8 +29,9 @@ public class CustomerStoreOrderController extends _BaseController {
     }
 
     @GetMapping("/coupons")
-    public ResponseEntity<ResponseData> coupons() {
-        return ok(service.availableCoupons(getLoggedInUser()), "record.fetched");
+    public ResponseEntity<ResponseData> coupons(@RequestParam(required = false) com.bt.fretchain.primary.pojo.enums.StoreType storeType,
+                                                @RequestParam(required = false) String storeUuid) {
+        return ok(service.availableCoupons(getLoggedInUser(), storeType, storeUuid), "record.fetched");
     }
 
     @PostMapping("/place")

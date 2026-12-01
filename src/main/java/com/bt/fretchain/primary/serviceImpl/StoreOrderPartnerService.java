@@ -82,7 +82,7 @@ public class StoreOrderPartnerService {
         Card c = orderService.toCard(o);
         if (canChange) {
             c.setNextStatuses(new ArrayList<>(admin ? o.getStatus().nextForAdmin() : o.getStatus().nextForStore()));
-            c.setCanAssignDriver(admin && canAssign(o));
+            c.setCanAssignDriver(canAssign(o));
         }
         var offer = offers.currentOffer(o);
         if (offer != null && o.getDriver() == null) {
@@ -170,13 +170,29 @@ public class StoreOrderPartnerService {
     @Transactional
     public Detail adminAssignDriver(String uuid, String driverUuid, SystemUser actor) {
         StoreOrder o = findAny(uuid);
+        assignDriver(o, driverUuid, actor, "Admin: " + actor.getFullName());
+        orderRepository.save(o);
+        return adminDetail(uuid, true);
+    }
+
+    /** The nearest ready driver, as AUTO mode would pick. */
+    @Transactional
+    public Detail adminAutoAssign(String uuid, SystemUser actor) {
+        StoreOrder o = findAny(uuid);
+        autoAssign(o, actor);
+        orderRepository.save(o);
+        return adminDetail(uuid, true);
+    }
+
+    /** Shared by admin and store: remove the driver, or offer the order to the chosen one. */
+    private void assignDriver(StoreOrder o, String driverUuid, SystemUser actor, String by) {
         if (!canAssign(o)) {
             throw new BadRequestException("storeorder.driver.notnow");
         }
         if (driverUuid == null || driverUuid.isBlank()) {
             offers.cancelOpen(o, "Removed by staff");
             orderService.releaseDriver(o);
-            orderService.log(o, o.getStatus(), "Driver removed", "Admin: " + actor.getFullName());
+            orderService.log(o, o.getStatus(), "Driver removed", by);
         } else {
             Driver d = driverRepository.findByUuidAndDeletedFalse(driverUuid)
                     .orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
@@ -188,17 +204,12 @@ public class StoreOrderPartnerService {
             }
             // the chosen driver gets an offer and must accept; a previous driver (if any) is released
             orderService.releaseDriver(o);
-            offers.offerManual(o, d, "Admin: " + actor.getFullName(), actor.getRecordId());
+            offers.offerManual(o, d, by, actor.getRecordId());
         }
         o.setModifiedBy(actor.getRecordId());
-        orderRepository.save(o);
-        return adminDetail(uuid, true);
     }
 
-    /** The nearest ready driver, as AUTO mode would pick. */
-    @Transactional
-    public Detail adminAutoAssign(String uuid, SystemUser actor) {
-        StoreOrder o = findAny(uuid);
+    private void autoAssign(StoreOrder o, SystemUser actor) {
         if (!canAssign(o)) {
             throw new BadRequestException("storeorder.driver.notnow");
         }
@@ -207,8 +218,7 @@ public class StoreOrderPartnerService {
         if (offers.dispatchNext(o, true) == 0) {
             throw new BadRequestException("storeorder.driver.none");
         }
-        orderRepository.save(o);
-        return adminDetail(uuid, true);
+        o.setModifiedBy(actor.getRecordId());
     }
 
     private static DeliveryService serviceOf(StoreOrder o) {
@@ -271,7 +281,47 @@ public class StoreOrderPartnerService {
         Detail d = orderService.toDetail(o);
         d.setCancellable(false);
         d.setNextStatuses(canChangeStatus ? new ArrayList<>(o.getStatus().nextForStore()) : new ArrayList<>());
+        showDriverState(d, o, canChangeStatus);
         return d;
+    }
+
+    /** What the store sees about the delivery driver: the button, and who has been offered the order. */
+    private void showDriverState(Detail d, StoreOrder o, boolean canChange) {
+        d.setCanAssignDriver(canChange && canAssign(o));
+        var offer = offers.currentOffer(o);
+        if (offer != null && o.getDriver() == null) {
+            d.setOfferDriverName(offer.getDriver().getFullName());
+            d.setOfferExpiresAt(offer.getExpiresAt());
+            d.setOfferMode(offer.getOfferMode());
+        }
+    }
+
+    // ---------------------------------------------------------------- the store picks the delivery driver
+
+    /** Ready drivers around the store, the store's own fleet first (then nearest first). */
+    @Transactional(readOnly = true)
+    public List<DispatchDTO.Candidate> storeDriverCandidates(StoreType type, Long storeId, String uuid, Double radiusKm) {
+        StoreOrder o = find(type, storeId, uuid);
+        double[] at = storeLocation(o);
+        return dispatch.candidates(serviceOf(o), at[0], at[1], radiusKm, 30, null, DispatchService.fleetVendorIdOf(o));
+    }
+
+    /** Offer the order to the chosen driver (driverUuid empty = take the driver off). The driver must accept. */
+    @Transactional
+    public Detail storeAssignDriver(StoreType type, Long storeId, String uuid, String driverUuid, SystemUser actor) {
+        StoreOrder o = find(type, storeId, uuid);
+        assignDriver(o, driverUuid, actor, "Store: " + actor.getFullName());
+        orderRepository.save(o);
+        return detail(type, storeId, uuid, true);
+    }
+
+    /** Dispatch to the nearest ready driver (the store's own fleet first), as AUTO mode would. */
+    @Transactional
+    public Detail storeAutoAssign(StoreType type, Long storeId, String uuid, SystemUser actor) {
+        StoreOrder o = find(type, storeId, uuid);
+        autoAssign(o, actor);
+        orderRepository.save(o);
+        return detail(type, storeId, uuid, true);
     }
 
     @Transactional

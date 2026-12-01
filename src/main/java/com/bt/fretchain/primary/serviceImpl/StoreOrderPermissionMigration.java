@@ -51,9 +51,9 @@ public class StoreOrderPermissionMigration implements ApplicationRunner {
         @Transactional
         public void migrate() {
             Set<ShopActivity> shopOthers = Arrays.stream(ShopActivity.values())
-                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET")).collect(Collectors.toSet());
+                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET") && !a.getGroup().equals("COUPON")).collect(Collectors.toSet());
             Set<RestaurantActivity> restOthers = Arrays.stream(RestaurantActivity.values())
-                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET")).collect(Collectors.toSet());
+                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET") && !a.getGroup().equals("COUPON")).collect(Collectors.toSet());
 
             int shops = 0;
             for (ShopRole r : (List<ShopRole>) shopRoles.findAll()) {
@@ -68,11 +68,19 @@ public class StoreOrderPermissionMigration implements ApplicationRunner {
                     r.getActivities().addAll(List.of(ShopActivity.FLEET_VIEW, ShopActivity.FLEET_ADD, ShopActivity.FLEET_EDIT, ShopActivity.FLEET_STATUS));
                     shopRoles.save(r);
                 }
+                if (!r.isDeleted() && !r.getActivities().contains(ShopActivity.COUPON_VIEW) && r.getActivities().containsAll(shopOthers)) {
+                    r.getActivities().addAll(List.of(ShopActivity.COUPON_VIEW, ShopActivity.COUPON_ADD, ShopActivity.COUPON_EDIT, ShopActivity.COUPON_STATUS));
+                    shopRoles.save(r);
+                }
             }
             int restaurants = 0;
             for (RestaurantRole r : (List<RestaurantRole>) restaurantRoles.findAll()) {
                 if (!r.isDeleted() && !r.getActivities().contains(RestaurantActivity.FLEET_VIEW) && r.getActivities().containsAll(restOthers)) {
                     r.getActivities().addAll(List.of(RestaurantActivity.FLEET_VIEW, RestaurantActivity.FLEET_ADD, RestaurantActivity.FLEET_EDIT, RestaurantActivity.FLEET_STATUS));
+                    restaurantRoles.save(r);
+                }
+                if (!r.isDeleted() && !r.getActivities().contains(RestaurantActivity.COUPON_VIEW) && r.getActivities().containsAll(restOthers)) {
+                    r.getActivities().addAll(List.of(RestaurantActivity.COUPON_VIEW, RestaurantActivity.COUPON_ADD, RestaurantActivity.COUPON_EDIT, RestaurantActivity.COUPON_STATUS));
                     restaurantRoles.save(r);
                 }
                 if (!r.isDeleted() && !r.getActivities().contains(RestaurantActivity.ORDER_VIEW) && r.getActivities().containsAll(restOthers)) {

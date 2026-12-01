@@ -7,6 +7,9 @@ import com.bt.fretchain.exception.ResourceNotFoundException;
 import com.bt.fretchain.primary.dto.CouponDTO;
 import com.bt.fretchain.primary.mapper.CouponMapper;
 import com.bt.fretchain.primary.pojo.Coupon;
+import com.bt.fretchain.primary.pojo.RestaurantMaster;
+import com.bt.fretchain.primary.pojo.ShopMaster;
+import com.bt.fretchain.primary.pojo.enums.DeliveryService;
 import com.bt.fretchain.primary.pojo.SystemUser;
 import com.bt.fretchain.primary.pojo.enums.CouponDiscountType;
 import com.bt.fretchain.primary.repository.CouponRepository;
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 @Service
@@ -45,9 +49,7 @@ public class CouponServiceImpl implements CouponService {
         entity.setCreatedBy(user.getRecordId());
         entity.setModifiedBy(user.getRecordId());
 
-        return couponMapper.toDetailDto(
-                couponRepository.save(entity)
-        );
+        return detail(couponRepository.save(entity));
     }
 
     @Override
@@ -66,14 +68,16 @@ public class CouponServiceImpl implements CouponService {
 
         validateDuplicateForUpdate(request, entity);
 
+        java.util.Set<DeliveryService> keep = entity.ownedByStore() ? new LinkedHashSet<>(entity.getAppliesTo()) : null;
         couponMapper.updateEntityFromDto(request, entity);
+        if (keep != null) {
+            entity.setAppliesTo(keep);   // a store's coupon stays limited to that store's order type
+        }
 
         entity.setCouponCode(request.getCouponCode().trim().toUpperCase());
         entity.setModifiedBy(user.getRecordId());
 
-        return couponMapper.toDetailDto(
-                couponRepository.save(entity)
-        );
+        return detail(couponRepository.save(entity));
     }
 
     @Override
@@ -85,7 +89,7 @@ public class CouponServiceImpl implements CouponService {
                                 new ResourceNotFoundException("record.notfound")
                         );
 
-        return couponMapper.toDetailDto(entity);
+        return detail(entity);
     }
 
     @Override
@@ -119,8 +123,93 @@ public class CouponServiceImpl implements CouponService {
                 couponRepository.findAll(specification, pageable);
 
         return PaginationUtils.createResponse(
-                page.map(couponMapper::toDetailDto)
+                page.map(this::detail)
         );
+    }
+
+    // ---------------------------------------------------------------- store-owned coupons
+
+    /** A coupon of a shop or restaurant: it works for that store's orders only and the store funds the discount. */
+    @org.springframework.transaction.annotation.Transactional
+    public CouponDTO.Detail saveForStore(ShopMaster shop, RestaurantMaster restaurant, CouponDTO.SaveOrUpdate request, SystemUser user) {
+        validateDuplicate(request);
+        validateCoupon(request);
+        Coupon entity = couponMapper.toEntity(request);
+        entity.setCouponCode(request.getCouponCode().trim().toUpperCase());
+        entity.setUsedCount(0);
+        ownTo(entity, shop, restaurant);
+        entity.setCreatedBy(user.getRecordId());
+        entity.setModifiedBy(user.getRecordId());
+        return detail(couponRepository.save(entity));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public CouponDTO.Detail updateForStore(ShopMaster shop, RestaurantMaster restaurant, String uuid, CouponDTO.SaveOrUpdate request, SystemUser user) {
+        validateCoupon(request);
+        Coupon entity = ownCoupon(shop, restaurant, uuid);
+        validateDuplicateForUpdate(request, entity);
+        couponMapper.updateEntityFromDto(request, entity);
+        entity.setCouponCode(request.getCouponCode().trim().toUpperCase());
+        ownTo(entity, shop, restaurant);   // the store and the order type can never be changed
+        entity.setModifiedBy(user.getRecordId());
+        return detail(couponRepository.save(entity));
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public CouponDTO.Detail getForStore(ShopMaster shop, RestaurantMaster restaurant, String uuid) {
+        return detail(ownCoupon(shop, restaurant, uuid));
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void statusForStore(ShopMaster shop, RestaurantMaster restaurant, String uuid, Boolean active, SystemUser user) {
+        Coupon entity = ownCoupon(shop, restaurant, uuid);
+        entity.setActive(active);
+        entity.setModifiedBy(user.getRecordId());
+        couponRepository.save(entity);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public DataTableResponsePacket<CouponDTO.Detail> listForStore(ShopMaster shop, RestaurantMaster restaurant, CouponDTO.ListOrSearchData request) {
+        Specification<Coupon> mine = (root, query, cb) -> shop != null
+                ? cb.equal(root.get("shop").get("recordId"), shop.getRecordId())
+                : cb.equal(root.get("restaurant").get("recordId"), restaurant.getRecordId());
+        Page<Coupon> page = couponRepository.findAll(createFilterOrSearch(request).and(mine), pageRequestCreate(request));
+        return PaginationUtils.createResponse(page.map(this::detail));
+    }
+
+    /** Links the coupon to the store and limits it to the store's own order type. */
+    private void ownTo(Coupon entity, ShopMaster shop, RestaurantMaster restaurant) {
+        entity.setShop(shop);
+        entity.setRestaurant(restaurant);
+        entity.setAppliesTo(new LinkedHashSet<>(java.util.List.of(shop != null ? DeliveryService.SHOP_DELIVERY : DeliveryService.FOOD_DELIVERY)));
+    }
+
+    /** The coupon, only when it belongs to this store (another store's coupon reads as "not found"). */
+    private Coupon ownCoupon(ShopMaster shop, RestaurantMaster restaurant, String uuid) {
+        Coupon c = couponRepository.findByUuidAndDeletedFalse(uuid).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
+        boolean mine = shop != null
+                ? c.getShop() != null && c.getShop().getRecordId().equals(shop.getRecordId())
+                : c.getRestaurant() != null && c.getRestaurant().getRecordId().equals(restaurant.getRecordId());
+        if (!mine) {
+            throw new ResourceNotFoundException("record.notfound");
+        }
+        return c;
+    }
+
+    /** The coupon as the screens read it, with the owning store (if any). */
+    private CouponDTO.Detail detail(Coupon c) {
+        CouponDTO.Detail d = couponMapper.toDetailDto(c);
+        d.setAppliesTo(c.getAppliesTo() == null ? new LinkedHashSet<>() : new LinkedHashSet<>(c.getAppliesTo()));
+        if (c.getShop() != null) {
+            d.setStoreType("SHOP");
+            d.setStoreUuid(c.getShop().getUuid());
+            d.setStoreName(c.getShop().getNameEn());
+        } else if (c.getRestaurant() != null) {
+            d.setStoreType("RESTAURANT");
+            d.setStoreUuid(c.getRestaurant().getUuid());
+            d.setStoreName(c.getRestaurant().getNameEn());
+        }
+        return d;
     }
 
     private void validateDuplicate(

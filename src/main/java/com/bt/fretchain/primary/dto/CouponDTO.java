@@ -46,6 +46,9 @@ public class CouponDTO {
         private LocalDateTime startDate;
 
         private LocalDateTime endDate;
+
+        /** Order types the coupon works for (FREIGHT, SHOP_DELIVERY, FOOD_DELIVERY); empty = all. Ignored for store coupons. */
+        private java.util.Set<com.bt.fretchain.primary.pojo.enums.DeliveryService> appliesTo = new java.util.LinkedHashSet<>();
     }
 
     @Getter
@@ -79,6 +82,13 @@ public class CouponDTO {
         private LocalDateTime startDate;
 
         private LocalDateTime endDate;
+
+        private java.util.Set<com.bt.fretchain.primary.pojo.enums.DeliveryService> appliesTo;
+
+        /** SHOP / RESTAURANT when a store owns the coupon, else null (a platform coupon). */
+        private String storeType;
+        private String storeUuid;
+        private String storeName;
     }
 
     @Getter
