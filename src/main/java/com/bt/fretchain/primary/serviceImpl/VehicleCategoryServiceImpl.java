@@ -166,6 +166,24 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
         } else {
             entity.setSubCategory(null);
         }
+
+        // Freight needs the cargo category (customers filter vehicles by it). Shop / food delivery vehicles
+        // (bikes, cars) have no cargo class, dimensions or freight options: keep those fields empty.
+        boolean freight = entity.supports(com.bt.fretchain.primary.pojo.enums.DeliveryService.FREIGHT);
+        if (freight) {
+            if (entity.getCategory() == null) {
+                throw new com.bt.fretchain.exception.BadRequestException("vehicle.category.cargo.required");
+            }
+        } else {
+            entity.setCategory(null);
+            entity.setSubCategory(null);
+            entity.setLengthCm(null);
+            entity.setWidthCm(null);
+            entity.setHeightCm(null);
+            entity.setMultiDropCharges(null);
+            entity.setCashServices(false);
+            entity.setSpecialHelpAvailable(false);
+        }
     }
 
     private Pageable pageRequestCreate(
