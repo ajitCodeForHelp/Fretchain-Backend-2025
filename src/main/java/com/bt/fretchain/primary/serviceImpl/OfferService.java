@@ -106,7 +106,7 @@ public class OfferService {
         double[] at = storePoint(order);
         DeliveryService service = order.getStoreType() == StoreType.SHOP ? DeliveryService.SHOP_DELIVERY : DeliveryService.FOOD_DELIVERY;
         Set<Long> tried = fresh ? Set.of() : triedDrivers(history);
-        List<DispatchDTO.Candidate> ranked = dispatch.candidates(service, at[0], at[1], null, 50).stream()
+        List<DispatchDTO.Candidate> ranked = dispatch.candidates(service, at[0], at[1], null, 50, null, DispatchService.fleetVendorIdOf(order)).stream()
                 .filter(c -> !tried.contains(driverId(c.getDriverUuid())))
                 .limit(1).collect(Collectors.toList());
         int sent = sendWave(null, order, ranked, nextWave(history));

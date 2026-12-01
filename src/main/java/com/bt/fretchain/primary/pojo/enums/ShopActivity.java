@@ -35,6 +35,12 @@ public enum ShopActivity {
     ORDER_VIEW("ORDER", Action.VIEW),
     ORDER_STATUS("ORDER", Action.STATUS),
 
+    // the store's own delivery fleet (drivers and vehicles of its linked vendor); verification stays with the platform
+    FLEET_VIEW("FLEET", Action.VIEW),
+    FLEET_ADD("FLEET", Action.ADD),
+    FLEET_EDIT("FLEET", Action.EDIT),
+    FLEET_STATUS("FLEET", Action.STATUS),
+
     ROLE_VIEW("ROLE", Action.VIEW),
     ROLE_ADD("ROLE", Action.ADD),
     ROLE_EDIT("ROLE", Action.EDIT),

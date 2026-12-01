@@ -50,6 +50,9 @@ public class DispatchDTO {
     @Getter
     @Setter
     public static class Candidate {
+        /** True when the driver belongs to the order's store own fleet (offered first). */
+        private Boolean ownFleet;
+
         private String driverUuid;
         private String fullName;
         private String mobile;

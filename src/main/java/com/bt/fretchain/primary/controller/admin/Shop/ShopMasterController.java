@@ -23,6 +23,7 @@ public class ShopMasterController extends _BaseController {
 
     private final ShopMasterService shopService;
     private final ShopPartnerService partnerService;
+    private final com.bt.fretchain.primary.serviceImpl.StoreFleetService storeFleet;
     private final ShopRegistrationService registrationService;
 
     @PostMapping("/save")
@@ -147,6 +148,28 @@ public class ShopMasterController extends _BaseController {
                 .statusCode(200)
                 .message("record.saved")
                 .data(partnerService.saveOwner(uuid, request, getLoggedInUser()))
+                .build());
+    }
+
+    /** The store's own delivery fleet: key = vendor login uuid, value = name; null when it has none. */
+    @GetMapping("/{uuid}/fleet")
+    public ResponseEntity<ResponseData> getFleet(@PathVariable String uuid) {
+        return ResponseEntity.ok(ResponseData.builder()
+                .statusCode(200)
+                .message("record.fetched")
+                .data(storeFleet.shopLink(uuid))
+                .build());
+    }
+
+    /** Link a vendor (fleet owner) as the store's own fleet; a blank vendorUuid removes the link. */
+    @PutMapping("/{uuid}/fleet")
+    public ResponseEntity<ResponseData> saveFleet(
+            @PathVariable String uuid,
+            @RequestBody java.util.Map<String, String> request) {
+        return ResponseEntity.ok(ResponseData.builder()
+                .statusCode(200)
+                .message("record.saved")
+                .data(storeFleet.linkShop(uuid, request.get("vendorUuid"), getLoggedInUser()))
                 .build());
     }
 }

@@ -51,9 +51,9 @@ public class StoreOrderPermissionMigration implements ApplicationRunner {
         @Transactional
         public void migrate() {
             Set<ShopActivity> shopOthers = Arrays.stream(ShopActivity.values())
-                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER")).collect(Collectors.toSet());
+                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET")).collect(Collectors.toSet());
             Set<RestaurantActivity> restOthers = Arrays.stream(RestaurantActivity.values())
-                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER")).collect(Collectors.toSet());
+                    .filter(a -> !a.isLegacy() && !a.getGroup().equals("ORDER") && !a.getGroup().equals("FLEET")).collect(Collectors.toSet());
 
             int shops = 0;
             for (ShopRole r : (List<ShopRole>) shopRoles.findAll()) {
@@ -63,9 +63,18 @@ public class StoreOrderPermissionMigration implements ApplicationRunner {
                     shopRoles.save(r);
                     shops++;
                 }
+                // full-access roles (e.g. the default "Shop Admin") also get the fleet menu; trimmed roles are left alone
+                if (!r.isDeleted() && !r.getActivities().contains(ShopActivity.FLEET_VIEW) && r.getActivities().containsAll(shopOthers)) {
+                    r.getActivities().addAll(List.of(ShopActivity.FLEET_VIEW, ShopActivity.FLEET_ADD, ShopActivity.FLEET_EDIT, ShopActivity.FLEET_STATUS));
+                    shopRoles.save(r);
+                }
             }
             int restaurants = 0;
             for (RestaurantRole r : (List<RestaurantRole>) restaurantRoles.findAll()) {
+                if (!r.isDeleted() && !r.getActivities().contains(RestaurantActivity.FLEET_VIEW) && r.getActivities().containsAll(restOthers)) {
+                    r.getActivities().addAll(List.of(RestaurantActivity.FLEET_VIEW, RestaurantActivity.FLEET_ADD, RestaurantActivity.FLEET_EDIT, RestaurantActivity.FLEET_STATUS));
+                    restaurantRoles.save(r);
+                }
                 if (!r.isDeleted() && !r.getActivities().contains(RestaurantActivity.ORDER_VIEW) && r.getActivities().containsAll(restOthers)) {
                     r.getActivities().add(RestaurantActivity.ORDER_VIEW);
                     r.getActivities().add(RestaurantActivity.ORDER_STATUS);

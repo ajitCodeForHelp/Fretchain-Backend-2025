@@ -154,6 +154,7 @@ public class RestaurantAccessService {
         session.setStatus(restaurant.getStatus());
         session.setStatusReason(restaurant.getStatusReason());
         session.setOwner(staff.isOwner());
+        session.setHasFleet(restaurant.getFleetVendor() != null);
         session.setRoleName(staff.isOwner() ? "Owner" : staff.getRole() != null ? staff.getRole().getName() : null);
 
         // Expose VIEW activities implied by MANAGE so the UI can rely on the list alone

@@ -170,6 +170,15 @@ public class RestaurantMaster extends BaseEntity {
     private SystemUser owner;
 
     /**
+     * The store's own delivery fleet: the login (VENDOR user) of a fleet owner whose drivers belong to this
+     * store. Its drivers are offered this store's orders first, and are not offered anyone else's orders
+     * or freight. Null = the store has no fleet of its own.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fleet_vendor_id")
+    private SystemUser fleetVendor;
+
+    /**
      * Cuisines this restaurant belongs to (e.g. Pizza + Italian).
      * Customers filter nearby stores by these.
      */

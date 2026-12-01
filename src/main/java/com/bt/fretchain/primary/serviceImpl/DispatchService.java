@@ -85,6 +85,17 @@ public class DispatchService {
     /** vendorUuid (login uuid of a fleet owner) limits the list to that fleet owner's drivers; null = everyone. */
     @Transactional(readOnly = true)
     public List<DispatchDTO.Candidate> candidates(DeliveryService service, double lat, double lng, Double radiusKm, int limit, String vendorUuid) {
+        return candidates(service, lat, lng, radiusKm, limit, vendorUuid, null);
+    }
+
+    /**
+     * Candidates for one store's order. ownFleetVendorId = the login id of the vendor linked to the store as its own fleet (or null):
+     * those drivers are listed first (nearest first among them), then everyone else nearest first. Drivers of a fleet that belongs
+     * to ANOTHER store never appear: a store's own fleet is not part of the general pool.
+     */
+    @Transactional(readOnly = true)
+    public List<DispatchDTO.Candidate> candidates(DeliveryService service, double lat, double lng, Double radiusKm, int limit,
+                                                  String vendorUuid, Long ownFleetVendorId) {
         if (service == DeliveryService.FREIGHT) {
             // freight is matched by the customer's vehicle type (existing flow), not by this finder
             throw new BadRequestException("dispatch.service.invalid");
@@ -92,6 +103,7 @@ public class DispatchService {
         double radius = radiusKm != null ? radiusKm : settings().getRadiusKm();
         LocalDateTime fresh = LocalDateTime.now().minusMinutes(FRESH_LOCATION_MINUTES);
 
+        Set<Long> dedicated = dedicatedVendorIds();
         List<DispatchDTO.Candidate> result = new ArrayList<>();
         for (Driver d : readyDrivers()) {
             Vehicle v = d.getVehicle();
@@ -101,15 +113,23 @@ public class DispatchService {
             if (vendorUuid != null && (d.getVendor() == null || !vendorUuid.equals(d.getVendor().getUuid()))) {
                 continue;
             }
+            boolean own = isFleetOf(d, ownFleetVendorId);
+            if (vendorUuid == null && !own && inDedicatedFleet(d, dedicated)) {
+                continue;   // belongs to another store's own fleet
+            }
             if (d.getLastLocationUpdatedAt() != null && d.getLastLocationUpdatedAt().isBefore(fresh)) {
                 continue;
             }
             double km = distanceKm(lat, lng, d.getCurrentLat(), d.getCurrentLng());
             if (km <= radius) {
-                result.add(toCandidate(d, km));
+                DispatchDTO.Candidate c = toCandidate(d, km);
+                c.setOwnFleet(own);
+                result.add(c);
             }
         }
-        result.sort(Comparator.comparing(DispatchDTO.Candidate::getDistanceKm));
+        // the store's own drivers first, then by distance
+        result.sort(Comparator.comparing((DispatchDTO.Candidate c) -> !Boolean.TRUE.equals(c.getOwnFleet()))
+                .thenComparing(DispatchDTO.Candidate::getDistanceKm));
         return result.size() > limit ? result.subList(0, limit) : result;
     }
 
@@ -129,6 +149,7 @@ public class DispatchService {
         double radius = radiusKm != null ? radiusKm : settings().getFreightRadiusKm();
         LocalDateTime fresh = LocalDateTime.now().minusMinutes(FRESH_LOCATION_MINUTES);
         Long categoryId = order.getVehicleCategory().getRecordId();
+        Set<Long> dedicated = dedicatedVendorIds();
 
         List<DispatchDTO.Candidate> result = new ArrayList<>();
         for (Driver d : readyDrivers()) {
@@ -136,6 +157,7 @@ public class DispatchService {
             if (!categoryId.equals(v.getVehicleCategory().getRecordId())) continue;
             if (excludeDriverIds != null && excludeDriverIds.contains(d.getRecordId())) continue;
             if (vendorUuid != null && (d.getVendor() == null || !vendorUuid.equals(d.getVendor().getUuid()))) continue;
+            if (vendorUuid == null && inDedicatedFleet(d, dedicated)) continue;   // a store's own fleet does not take freight
             Double km = null;
             if (pLat != null && pLng != null) {
                 if (d.getCurrentLat() == null || d.getCurrentLng() == null) continue;
@@ -221,7 +243,40 @@ public class DispatchService {
         return null;
     }
 
+    /** Same checks as {@link #blockingReason(Driver, DeliveryService)}, plus: a driver of another store's own fleet is not available here. */
+    public String blockingReason(Driver d, DeliveryService service, Long ownFleetVendorId) {
+        String reason = blockingReason(d, service);
+        if (reason != null) return reason;
+        if (!isFleetOf(d, ownFleetVendorId) && inDedicatedFleet(d, dedicatedVendorIds())) return "OTHER_STORE_FLEET";
+        return null;
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /** Login ids of every vendor that is some shop's or restaurant's own fleet (kept out of the general driver pool). */
+    @Transactional(readOnly = true)
+    public Set<Long> dedicatedVendorIds() {
+        Set<Long> ids = new HashSet<>();
+        ids.addAll(em.createQuery("select s.fleetVendor.recordId from ShopMaster s where s.deleted = false and s.fleetVendor is not null", Long.class).getResultList());
+        ids.addAll(em.createQuery("select r.fleetVendor.recordId from RestaurantMaster r where r.deleted = false and r.fleetVendor is not null", Long.class).getResultList());
+        return ids;
+    }
+
+    /** The vendor login id of the order's store fleet, or null when the store has none. */
+    public static Long fleetVendorIdOf(com.bt.fretchain.primary.pojo.StoreOrder o) {
+        var v = o.getStoreType() == com.bt.fretchain.primary.pojo.enums.StoreType.SHOP
+                ? (o.getShop() == null ? null : o.getShop().getFleetVendor())
+                : (o.getRestaurant() == null ? null : o.getRestaurant().getFleetVendor());
+        return v == null ? null : v.getRecordId();
+    }
+
+    private static boolean isFleetOf(Driver d, Long vendorId) {
+        return vendorId != null && d.getVendor() != null && vendorId.equals(d.getVendor().getRecordId());
+    }
+
+    private static boolean inDedicatedFleet(Driver d, Set<Long> dedicated) {
+        return d.getVendor() != null && dedicated.contains(d.getVendor().getRecordId());
+    }
 
     /** Drivers passing every check except the service and the location (those depend on the order). */
     private List<Driver> readyDrivers() {

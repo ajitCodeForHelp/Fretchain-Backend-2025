@@ -164,7 +164,7 @@ public class StoreOrderPartnerService {
     public List<DispatchDTO.Candidate> adminDriverCandidates(String uuid, Double radiusKm) {
         StoreOrder o = findAny(uuid);
         double[] at = storeLocation(o);
-        return dispatch.candidates(serviceOf(o), at[0], at[1], radiusKm, 30);
+        return dispatch.candidates(serviceOf(o), at[0], at[1], radiusKm, 30, null, DispatchService.fleetVendorIdOf(o));
     }
 
     @Transactional
@@ -183,7 +183,7 @@ public class StoreOrderPartnerService {
             if (o.getDriver() != null && o.getDriver().getRecordId().equals(d.getRecordId())) {
                 throw new BadRequestException("storeorder.driver.same");
             }
-            if (dispatch.blockingReason(d, serviceOf(o)) != null) {
+            if (dispatch.blockingReason(d, serviceOf(o), DispatchService.fleetVendorIdOf(o)) != null) {
                 throw new BadRequestException("storeorder.driver.notready");
             }
             // the chosen driver gets an offer and must accept; a previous driver (if any) is released

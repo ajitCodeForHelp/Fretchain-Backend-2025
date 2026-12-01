@@ -154,6 +154,7 @@ public class ShopAccessService {
         session.setStatus(shop.getStatus());
         session.setStatusReason(shop.getStatusReason());
         session.setOwner(staff.isOwner());
+        session.setHasFleet(shop.getFleetVendor() != null);
         session.setRoleName(staff.isOwner() ? "Owner" : staff.getRole() != null ? staff.getRole().getName() : null);
 
         // Expose VIEW activities implied by MANAGE so the UI can rely on the list alone

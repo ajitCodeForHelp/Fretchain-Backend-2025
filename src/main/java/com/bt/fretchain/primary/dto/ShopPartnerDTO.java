@@ -30,6 +30,8 @@ public class ShopPartnerDTO {
         private String statusReason;
         private String roleName;
         private boolean owner;
+        /** True when the platform linked a delivery fleet (vendor) to this store: the panel then shows "My fleet". */
+        private boolean hasFleet;
         private List<ShopActivity> activities;
         /** Global categories (cuisines for restaurants) assigned to the store. */
         private List<KeyValueDto> globalCategories;
