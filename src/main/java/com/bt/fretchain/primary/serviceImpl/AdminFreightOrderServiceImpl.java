@@ -37,6 +37,8 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
 
     private final FreightOrderPricingRepository freightOrderPricingRepository;
 
+    private final FreightPricingService pricingService;
+
     private final FreightOrderDocumentRepository documentRepository;
 
     private final FreightOrderContainerDetailRepository containerDetailRepository;
@@ -378,6 +380,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                     dto.setTaxAmount(pricing.getTaxAmount());
                     dto.setSubTotal(pricing.getSubTotal());
                     dto.setTotalAmount(pricing.getTotalAmount());
+                    dto.setLines(pricingService.lines(order));
 
                     response.setPricing(dto);
                 });

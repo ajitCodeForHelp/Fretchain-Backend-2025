@@ -222,4 +222,32 @@ public class FinanceDTO {
         private LocalDateTime createdAt;
         private LocalDateTime completedAt;
     }
+
+    /** Freight rates (Admin > Finance > Freight pricing). An empty rate = not charged. */
+    @Getter
+    @Setter
+    public static class FreightRates {
+        private BigDecimal insuranceMinCharge;
+        private BigDecimal helperFee;
+        private BigDecimal loadingUnloadingFee;
+        private BigDecimal labourPerWorkerFee;
+        private BigDecimal labourHourlyRate;
+        private BigDecimal forkliftFee;
+        private com.bt.fretchain.primary.pojo.enums.ChargeUnit forkliftUnit;
+        private BigDecimal craneFee;
+        private com.bt.fretchain.primary.pojo.enums.ChargeUnit craneUnit;
+        private BigDecimal trolleyFee;
+        private com.bt.fretchain.primary.pojo.enums.ChargeUnit trolleyUnit;
+        private Integer pickupFreeMinutes;
+        private BigDecimal pickupWaitingPerMinute;
+        private Integer deliveryFreeMinutes;
+        private BigDecimal deliveryWaitingPerMinute;
+        private Integer waitingMaxMinutes;
+        private BigDecimal dangerousGoodsSurcharge;
+        private BigDecimal temperatureSurcharge;
+        private BigDecimal nightSurchargePercent;
+        private Integer nightStartHour;
+        private Integer nightEndHour;
+        private BigDecimal emergencySurchargePercent;
+    }
 }

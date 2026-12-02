@@ -63,6 +63,12 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
     private final DispatchService dispatch;
 
+    private final FreightPricingService pricingService;
+
+    private final FreightOrderChargeRepository chargeRepository;
+
+    private final com.fasterxml.jackson.databind.ObjectMapper jsonMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
     @Override
     public CustomerFreightOrderDTO.EstimateResponse estimate(
             CustomerFreightOrderDTO.EstimateRequest request
@@ -334,6 +340,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                 );
 
         saveOrUpdatePricing(savedOrder, estimateResponse);
+        pricingService.saveLines(savedOrder, estimateResponse);
 
         savedOrder.setTotalAmount(estimateResponse.getTotalAmount());
         savedOrder.setModifiedBy(customer.getRecordId());
@@ -455,6 +462,10 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         }
 
         validateOrderBeforePlace(order);
+
+        if (chargeRepository.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(order.getRecordId()).isEmpty()) {
+            throw new BadRequestException("freight.price.missing");   // the price lines are what the customer agreed to
+        }
 
         order.setOrderStatus(OrderStatus.PLACED);
 
@@ -825,6 +836,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setTaxAmount(pricing.getTaxAmount());
                     dto.setSubTotal(pricing.getSubTotal());
                     dto.setTotalAmount(pricing.getTotalAmount());
+                    dto.setLines(pricingService.lines(order));
 
                     response.setPricing(dto);
                 });
@@ -1146,6 +1158,15 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
         estimateRequest.setDropCount(dropCount);
 
+        estimateRequest.setCategoryUuid(order.getCategory() == null ? null : order.getCategory().getUuid());
+        estimateRequest.setPickupDateTime(request.getPickupDateTime() != null ? request.getPickupDateTime() : order.getPickupDateTime());
+        estimateRequest.setOptions(optionsOf(order, request));
+
+        if (request.getBulkMaterialDetail() != null) {
+            estimateRequest.setNumberOfTrucks(request.getBulkMaterialDetail().getNumberOfTrucksNeeded());
+            estimateRequest.setTripsPerTruck(request.getBulkMaterialDetail().getEstimatedNumberOfTrips());
+        }
+
 
         if (request.getContainerDetail() != null) {
 
@@ -1196,6 +1217,22 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         return estimateRequest;
     }
 
+    /** The pricing choices of this request (stored on the order so the price can be recomputed), or the stored ones. */
+    private CustomerFreightOrderDTO.PricingOptions optionsOf(FreightOrder order, CustomerFreightOrderDTO.UpdateDraftRequest request) {
+        try {
+            if (request.getPricingOptions() != null) {
+                order.setPricingOptions(jsonMapper.writeValueAsString(request.getPricingOptions()));
+                return request.getPricingOptions();
+            }
+            if (order.getPricingOptions() != null && !order.getPricingOptions().isBlank()) {
+                return jsonMapper.readValue(order.getPricingOptions(), CustomerFreightOrderDTO.PricingOptions.class);
+            }
+        } catch (Exception e) {
+            // unreadable stored options: price without them
+        }
+        return new CustomerFreightOrderDTO.PricingOptions();
+    }
+
     private void saveOrUpdatePricing(
             FreightOrder order,
             CustomerFreightOrderDTO.EstimateResponse estimate
@@ -1213,7 +1250,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         pricing.setMultiDropCharges(estimate.getMultiDropCharges());
         pricing.setInsuranceCharges(estimate.getInsuranceCharges());
         pricing.setHelperCharges(estimate.getHelperCharges());
-//        pricing.setHandlingCharges(estimate.getHandlingCharges());
+        pricing.setAdminCommission(BigDecimal.ZERO);
 //        pricing.setAdminServiceCharge(estimate.getAdminServiceCharge());
         pricing.setTaxAmount(estimate.getTaxAmount());
         pricing.setSubTotal(estimate.getSubTotal());
@@ -1221,138 +1258,13 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
         freightOrderPricingRepository.save(pricing);
     }
+    /** The itemized freight price (transport, extras, insurance, VAT): see FreightPricingService. */
     private CustomerFreightOrderDTO.EstimateResponse calculateFare(
             VehicleCategory vehicleCategory,
             SystemPricing systemPricing,
             CustomerFreightOrderDTO.EstimateRequest request
     ) {
-
-        BigDecimal baseCharges =
-                safe(vehicleCategory.getBaseCharges());
-
-        BigDecimal baseFare =
-                safe(vehicleCategory.getBaseFare());
-
-        BigDecimal extraKmFare =
-                BigDecimal.ZERO;
-
-        double distanceKm =
-                request.getDistanceKm() == null
-                        ? 0.0
-                        : request.getDistanceKm();
-
-        double baseKm =
-                vehicleCategory.getBaseKm() == null
-                        ? 0.0
-                        : vehicleCategory.getBaseKm();
-
-        if (distanceKm > baseKm) {
-
-            double extraKm =
-                    distanceKm - baseKm;
-
-            extraKmFare =
-                    safe(vehicleCategory.getPerKmFare())
-                            .multiply(BigDecimal.valueOf(extraKm));
-        }
-
-        int dropCount =
-                request.getDropCount() == null || request.getDropCount() < 1
-                        ? 1
-                        : request.getDropCount();
-
-        int extraDrops =
-                Math.max(0, dropCount - 1);
-
-        BigDecimal multiDropCharges =
-                safe(vehicleCategory.getMultiDropCharges())
-                        .multiply(BigDecimal.valueOf(extraDrops));
-
-        BigDecimal insuranceCharges =
-                BigDecimal.ZERO;
-
-        if (Boolean.TRUE.equals(request.getInsurance())
-                && request.getCargoValue() != null) {
-
-            insuranceCharges =
-                    request.getCargoValue()
-                            .multiply(safe(systemPricing.getInsurancePercentage()))
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        }
-
-        BigDecimal helperCharges =
-                BigDecimal.ZERO;
-
-        if (Boolean.TRUE.equals(request.getManualLaborRequired())) {
-            helperCharges =
-                    safe(systemPricing.getHelperCharge());
-        }
-
-        BigDecimal handlingCharges =
-                BigDecimal.ZERO;
-
-        if (Boolean.TRUE.equals(request.getForkliftNeeded())) {
-            handlingCharges =
-                    handlingCharges.add(safe(systemPricing.getHelperCharge()));
-        }
-
-        if (Boolean.TRUE.equals(request.getCraneNeeded())) {
-            handlingCharges =
-                    handlingCharges.add(safe(systemPricing.getHelperCharge()));
-        }
-
-        if (Boolean.TRUE.equals(request.getTrolleyNeeded())) {
-            handlingCharges =
-                    handlingCharges.add(safe(systemPricing.getHelperCharge()));
-        }
-
-        if (Boolean.TRUE.equals(request.getDangerousGoods())) {
-            handlingCharges =
-                    handlingCharges.add(safe(systemPricing.getAdminServiceCharge()));
-        }
-
-        if (Boolean.TRUE.equals(request.getTemperatureSensitive())) {
-            handlingCharges =
-                    handlingCharges.add(safe(systemPricing.getAdminServiceCharge()));
-        }
-
-        BigDecimal adminServiceCharge =
-                safe(systemPricing.getAdminServiceCharge());
-
-        BigDecimal subTotal =
-                baseCharges
-                        .add(baseFare)
-                        .add(extraKmFare)
-                        .add(multiDropCharges)
-                        .add(insuranceCharges)
-                        .add(helperCharges)
-                        .add(handlingCharges)
-                        .add(adminServiceCharge);
-
-        BigDecimal taxAmount =
-                subTotal
-                        .multiply(safe(systemPricing.getTaxPercentage()))
-                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-
-        BigDecimal totalAmount =
-                subTotal.add(taxAmount);
-
-        CustomerFreightOrderDTO.EstimateResponse response =
-                new CustomerFreightOrderDTO.EstimateResponse();
-
-        response.setBaseCharges(scale(baseCharges));
-        response.setBaseFare(scale(baseFare));
-        response.setExtraKmFare(scale(extraKmFare));
-        response.setMultiDropCharges(scale(multiDropCharges));
-        response.setInsuranceCharges(scale(insuranceCharges));
-        response.setHelperCharges(scale(helperCharges));
-        response.setHandlingCharges(scale(handlingCharges));
-        response.setAdminServiceCharge(scale(adminServiceCharge));
-        response.setTaxAmount(scale(taxAmount));
-        response.setSubTotal(scale(subTotal));
-        response.setTotalAmount(scale(totalAmount));
-
-        return response;
+        return pricingService.estimate(vehicleCategory, request);
     }
 
     private FreightOrderAddress toAddress(

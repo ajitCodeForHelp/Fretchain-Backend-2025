@@ -9,6 +9,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 public class CustomerFreightOrderDTO {
@@ -46,11 +47,98 @@ public class CustomerFreightOrderDTO {
         private Boolean dangerousGoods = false;
 
         private Boolean temperatureSensitive = false;
+
+        /** Cargo category (insurance can be compulsory for it) and the pickup time (night transport). */
+        private String categoryUuid;
+
+        private LocalDateTime pickupDateTime;
+
+        /** Mineral / bulk orders without truck lines: trucks x trips per truck. */
+        private Integer numberOfTrucks;
+
+        private Integer tripsPerTruck;
+
+        /** Helpers, workers, hours, emergency, truck lines. */
+        private PricingOptions options;
+    }
+
+    /** What the customer chose that changes the price (all optional). */
+    @Getter
+    @Setter
+    public static class PricingOptions {
+
+        /** Insure the cargo (compulsory for some cargo categories). Needs the declared cargo value. */
+        private Boolean insurance;
+
+        private BigDecimal cargoValue;
+
+        private Integer helpers;
+
+        private Boolean loadingUnloading;
+
+        /** Manual labour: number of workers. */
+        private Integer workers;
+
+        /** Extended handling time in hours (per worker). */
+        private Double handlingHours;
+
+        /** Hours of forklift / crane / trolley, where those are charged per hour. */
+        private Double equipmentHours;
+
+        private Boolean emergency;
+
+        /** Mineral / bulk: each truck with its own vehicle category and its own number of trips. */
+        private List<TruckLine> trucks;
+    }
+
+    @Getter
+    @Setter
+    public static class TruckLine {
+
+        private String vehicleCategoryUuid;
+
+        private Integer trips;
+    }
+
+    /** One line of the price, as the customer sees it. */
+    @Getter
+    @Setter
+    public static class ChargeLine {
+
+        private String code;
+        private String label;
+        private BigDecimal quantity;
+        private BigDecimal unitPrice;
+        private BigDecimal amount;
+        private boolean taxable;
+        /** true for charges added after the order was placed (waiting time) */
+        private boolean actual;
+    }
+
+    /** The waiting-time rules, shown before the customer confirms so there is no surprise. */
+    @Getter
+    @Setter
+    public static class WaitingInfo {
+
+        private Integer pickupFreeMinutes;
+        private BigDecimal pickupPerMinute;
+        private Integer deliveryFreeMinutes;
+        private BigDecimal deliveryPerMinute;
+        private Integer maxMinutes;
     }
 
     @Getter
     @Setter
     public static class EstimateResponse {
+
+        /** The itemized price: transport, extras, insurance... (the totals below are their sum plus VAT). */
+        private List<ChargeLine> lines = new ArrayList<>();
+
+        private BigDecimal vatPercent;
+
+        private boolean insuranceRequired;
+
+        private WaitingInfo waiting;
 
         private BigDecimal baseCharges;
 
@@ -140,6 +228,9 @@ public class CustomerFreightOrderDTO {
         private BulkMaterialDetailRequest bulkMaterialDetail;
 
         private List<DocumentRequest> documents;
+
+        /** Helpers, workers, hours, emergency, truck lines, insurance: everything the customer picks that changes the price. */
+        private PricingOptions pricingOptions;
     }
 
     @Getter

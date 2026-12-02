@@ -28,6 +28,7 @@ public class FinanceController extends _BaseController {
     private final WithdrawalService withdrawals;
     private final FinanceReportService report;
     private final com.bt.fretchain.primary.serviceImpl.PaymentService payments;
+    private final com.bt.fretchain.primary.serviceImpl.FreightPricingService freightPricing;
 
     // ---- rules
     @GetMapping("/admin/api/settings/finance")
@@ -38,6 +39,17 @@ public class FinanceController extends _BaseController {
     @PutMapping("/admin/api/settings/finance")
     public ResponseEntity<ResponseData> updateSettings(@RequestBody FinanceDTO.Settings request) {
         return ok(settings.update(request, getLoggedInUser()), "record.updated");
+    }
+
+    // ---- freight rates (helpers, equipment, waiting, surcharges)
+    @GetMapping("/admin/api/settings/freight-pricing")
+    public ResponseEntity<ResponseData> getFreightRates() {
+        return ok(freightPricing.getRates(), "record.fetched");
+    }
+
+    @PutMapping("/admin/api/settings/freight-pricing")
+    public ResponseEntity<ResponseData> updateFreightRates(@RequestBody FinanceDTO.FreightRates request) {
+        return ok(freightPricing.updateRates(request, getLoggedInUser()), "record.updated");
     }
 
     // ---- wallets

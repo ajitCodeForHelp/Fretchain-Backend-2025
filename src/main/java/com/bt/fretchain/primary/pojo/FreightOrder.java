@@ -98,4 +98,8 @@ public class FreightOrder extends BaseEntity {
 
     @Column(name = "coupon_discount_amount", precision = 12, scale = 2)
     private BigDecimal couponDiscountAmount;
+
+    /** The customer's pricing choices (helpers, workers, hours, emergency, truck lines) as JSON: the price can be recomputed from it. */
+    @Column(name = "pricing_options", columnDefinition = "TEXT")
+    private String pricingOptions;
 }

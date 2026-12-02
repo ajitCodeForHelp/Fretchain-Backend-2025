@@ -26,6 +26,9 @@ public class CategoryDTO {
 
         private String imageUrl;
 
+        /** Insurance is compulsory for this cargo category (freight). */
+        private Boolean insuranceRequired = false;
+
         /** What orders in this category are: freight types, SHOP or FOOD (blank keeps / defaults to CONTAINER). */
         private FreightOrderType orderType;
 
@@ -44,6 +47,8 @@ public class CategoryDTO {
         private String descriptionFr;
 
         private String imageUrl;
+
+        private Boolean insuranceRequired;
 
         private List<SubCategoryDTO.DetailForCategory> subCategories;
 

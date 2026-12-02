@@ -39,4 +39,8 @@ public class Category extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "order_type", nullable = false, length = 50)
     private FreightOrderType orderType;
+
+    /** Insurance is compulsory for this cargo category (the customer cannot untick it and must declare the cargo value). */
+    @Column(name = "insurance_required")
+    private Boolean insuranceRequired = false;
 }

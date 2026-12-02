@@ -1,0 +1,269 @@
+package com.bt.fretchain.primary.serviceImpl;
+
+import com.bt.fretchain.exception.BadRequestException;
+import com.bt.fretchain.exception.ResourceNotFoundException;
+import com.bt.fretchain.primary.dto.CustomerFreightOrderDTO;
+import com.bt.fretchain.primary.dto.CustomerFreightOrderDTO.ChargeLine;
+import com.bt.fretchain.primary.dto.CustomerFreightOrderDTO.EstimateRequest;
+import com.bt.fretchain.primary.dto.CustomerFreightOrderDTO.EstimateResponse;
+import com.bt.fretchain.primary.dto.CustomerFreightOrderDTO.PricingOptions;
+import com.bt.fretchain.primary.finance.FreightPriceCalculator;
+import com.bt.fretchain.primary.finance.FreightPriceCalculator.Fare;
+import com.bt.fretchain.primary.finance.FreightPriceCalculator.Result;
+import com.bt.fretchain.primary.finance.FreightPriceCalculator.Truck;
+import com.bt.fretchain.primary.pojo.*;
+import com.bt.fretchain.primary.pojo.enums.FreightOrderType;
+import com.bt.fretchain.primary.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.bt.fretchain.primary.finance.FinanceCalculator.xaf;
+
+/**
+ * Prices a freight order from the vehicle category's fares, the admin's rates (Finance > Freight pricing), the insurance and VAT in
+ * Settings > Pricing, and what the customer chose. Returns the itemized lines; nothing is hidden: waiting time is announced
+ * (free minutes and rate) and charged later from the measured arrival / departure times.
+ */
+@Service
+@RequiredArgsConstructor
+public class FreightPricingService {
+
+    private final FreightPricingSettingRepository settingRepository;
+    private final SystemPricingRepository systemPricingRepository;
+    private final VehicleCategoryRepository vehicleCategoryRepository;
+    private final CategoryRepository categoryRepository;
+    private final FreightOrderChargeRepository chargeRepository;
+
+    /** The admin's rates; a rate left empty falls back to the older Settings > Pricing value where there was one. */
+    @Transactional(readOnly = true)
+    public FreightPricingSetting rules() {
+        FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
+        SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing());
+        FreightPricingSetting merged = new FreightPricingSetting();
+        copy(r, merged);
+        if (merged.getHelperFee() == null) merged.setHelperFee(sp.getHelperCharge());
+        if (merged.getPickupWaitingPerMinute() == null) merged.setPickupWaitingPerMinute(sp.getWaitingChargePerMinute());
+        if (merged.getDeliveryWaitingPerMinute() == null) merged.setDeliveryWaitingPerMinute(sp.getWaitingChargePerMinute());
+        return merged;
+    }
+
+    @Transactional(readOnly = true)
+    public EstimateResponse estimate(VehicleCategory vc, EstimateRequest req) {
+        SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing());
+        FreightPricingSetting rules = rules();
+        Category cargo = req.getCategoryUuid() == null ? null : categoryRepository.findByUuidAndDeletedFalse(req.getCategoryUuid()).orElse(null);
+        PricingOptions o = req.getOptions() == null ? new PricingOptions() : req.getOptions();
+        boolean mineral = req.getOrderType() == FreightOrderType.BULK_MATERIAL;
+
+        // ---- mineral / bulk: truck lines (each its own category and trips), or trucks x trips of the chosen category
+        List<Truck> trucks = new ArrayList<>();
+        if (mineral) {
+            if (o.getTrucks() != null && !o.getTrucks().isEmpty()) {
+                for (CustomerFreightOrderDTO.TruckLine t : o.getTrucks()) {
+                    VehicleCategory tc = t.getVehicleCategoryUuid() == null || t.getVehicleCategoryUuid().isBlank() ? vc
+                            : vehicleCategoryRepository.findByUuidAndDeletedFalse(t.getVehicleCategoryUuid())
+                            .orElseThrow(() -> new ResourceNotFoundException("vehicle.category.notfound"));
+                    int trips = t.getTrips() == null ? 1 : t.getTrips();
+                    if (trips < 1 || trips > 1000) throw new BadRequestException("freight.trips.invalid");
+                    trucks.add(new Truck(tc.getNameEn(), fare(tc), trips));
+                }
+            } else {
+                int n = Math.max(1, req.getNumberOfTrucks() == null ? 1 : req.getNumberOfTrucks());
+                int trips = Math.max(1, req.getTripsPerTruck() == null ? 1 : req.getTripsPerTruck());
+                for (int i = 0; i < n; i++) trucks.add(new Truck(vc.getNameEn(), fare(vc), trips));
+            }
+        }
+
+        boolean insuranceChosen = o.getInsurance() != null ? o.getInsurance() : Boolean.TRUE.equals(req.getInsurance());
+        BigDecimal cargoValue = o.getCargoValue() != null ? o.getCargoValue() : req.getCargoValue();
+        int workers = o.getWorkers() != null ? o.getWorkers() : Boolean.TRUE.equals(req.getManualLaborRequired()) ? 1 : 0;
+        LocalDateTime when = req.getPickupDateTime() == null ? LocalDateTime.now() : req.getPickupDateTime();
+
+        Result res = FreightPriceCalculator.price(new FreightPriceCalculator.Input(
+                mineral, fare(vc), req.getDistanceKm(), req.getDropCount() == null ? 1 : req.getDropCount(), vc.getMultiDropCharges(), trucks,
+                insuranceChosen, cargo != null && Boolean.TRUE.equals(cargo.getInsuranceRequired()), cargoValue, sp.getInsurancePercentage(),
+                Math.max(0, o.getHelpers() == null ? 0 : o.getHelpers()), Boolean.TRUE.equals(o.getLoadingUnloading()), Math.max(0, workers),
+                o.getHandlingHours() == null ? 0 : Math.max(0, o.getHandlingHours()),
+                Boolean.TRUE.equals(req.getForkliftNeeded()), Boolean.TRUE.equals(req.getCraneNeeded()), Boolean.TRUE.equals(req.getTrolleyNeeded()),
+                o.getEquipmentHours() == null ? 0 : Math.max(0, o.getEquipmentHours()),
+                Boolean.TRUE.equals(req.getDangerousGoods()), Boolean.TRUE.equals(req.getTemperatureSensitive()), Boolean.TRUE.equals(o.getEmergency()),
+                isNight(when, rules), sp.getTaxPercentage(), rules));
+
+        EstimateResponse out = new EstimateResponse();
+        int order = 0;
+        for (FreightPriceCalculator.Line l : res.lines()) {
+            ChargeLine c = new ChargeLine();
+            c.setCode(l.code());
+            c.setLabel(l.label());
+            c.setQuantity(l.quantity());
+            c.setUnitPrice(l.unitPrice());
+            c.setAmount(l.amount());
+            c.setTaxable(l.taxable());
+            out.getLines().add(c);
+            order++;
+        }
+        out.setVatPercent(sp.getTaxPercentage() == null ? BigDecimal.ZERO : sp.getTaxPercentage());
+        out.setInsuranceRequired(cargo != null && Boolean.TRUE.equals(cargo.getInsuranceRequired()));
+        out.setTaxAmount(res.vat());
+        out.setSubTotal(res.subTotal());
+        out.setTotalAmount(res.total());
+        // fields the older screens read
+        out.setBaseCharges(xaf(vc.getBaseCharges()));
+        out.setBaseFare(xaf(vc.getBaseFare()));
+        out.setAdminServiceCharge(BigDecimal.ZERO);
+        out.setMultiDropCharges(sum(res, "MULTI_DROP"));
+        out.setInsuranceCharges(sum(res, "INSURANCE"));
+        out.setHelperCharges(sum(res, "HELPERS", "LOADING_UNLOADING", "LABOUR"));
+        out.setHandlingCharges(sum(res, "EXTENDED_HANDLING", "FORKLIFT", "CRANE", "TROLLEY", "DANGEROUS_GOODS", "TEMPERATURE", "NIGHT", "EMERGENCY"));
+        out.setExtraKmFare(sum(res, "TRANSPORT", "TRUCK_TRIPS").subtract(out.getBaseCharges()).subtract(out.getBaseFare()).max(BigDecimal.ZERO));
+
+        CustomerFreightOrderDTO.WaitingInfo w = new CustomerFreightOrderDTO.WaitingInfo();
+        w.setPickupFreeMinutes(rules.getPickupFreeMinutes());
+        w.setPickupPerMinute(rules.getPickupWaitingPerMinute());
+        w.setDeliveryFreeMinutes(rules.getDeliveryFreeMinutes());
+        w.setDeliveryPerMinute(rules.getDeliveryWaitingPerMinute());
+        w.setMaxMinutes(rules.getWaitingMaxMinutes());
+        out.setWaiting(w);
+        return out;
+    }
+
+    /** Replaces the estimate lines of an order (lines added after placement, like waiting time, are kept). */
+    @Transactional
+    public void saveLines(FreightOrder order, EstimateResponse estimate) {
+        chargeRepository.deleteEstimateLines(order.getRecordId());
+        int i = 0;
+        for (ChargeLine l : estimate.getLines()) {
+            FreightOrderCharge c = new FreightOrderCharge();
+            c.setFreightOrder(order);
+            c.setCode(l.getCode());
+            c.setLabel(l.getLabel());
+            c.setQuantity(l.getQuantity());
+            c.setUnitPrice(l.getUnitPrice());
+            c.setAmount(l.getAmount());
+            c.setTaxable(l.isTaxable());
+            c.setActual(false);
+            c.setSortOrder(i++);
+            chargeRepository.save(c);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChargeLine> lines(FreightOrder order) {
+        List<ChargeLine> out = new ArrayList<>();
+        for (FreightOrderCharge c : chargeRepository.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(order.getRecordId())) {
+            ChargeLine l = new ChargeLine();
+            l.setCode(c.getCode());
+            l.setLabel(c.getLabel());
+            l.setQuantity(c.getQuantity());
+            l.setUnitPrice(c.getUnitPrice());
+            l.setAmount(c.getAmount());
+            l.setTaxable(Boolean.TRUE.equals(c.getTaxable()));
+            l.setActual(Boolean.TRUE.equals(c.getActual()));
+            out.add(l);
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- admin rates
+
+    @Transactional(readOnly = true)
+    public com.bt.fretchain.primary.dto.FinanceDTO.FreightRates getRates() {
+        FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
+        com.bt.fretchain.primary.dto.FinanceDTO.FreightRates d = new com.bt.fretchain.primary.dto.FinanceDTO.FreightRates();
+        d.setInsuranceMinCharge(r.getInsuranceMinCharge()); d.setHelperFee(r.getHelperFee()); d.setLoadingUnloadingFee(r.getLoadingUnloadingFee());
+        d.setLabourPerWorkerFee(r.getLabourPerWorkerFee()); d.setLabourHourlyRate(r.getLabourHourlyRate());
+        d.setForkliftFee(r.getForkliftFee()); d.setForkliftUnit(r.getForkliftUnit()); d.setCraneFee(r.getCraneFee()); d.setCraneUnit(r.getCraneUnit());
+        d.setTrolleyFee(r.getTrolleyFee()); d.setTrolleyUnit(r.getTrolleyUnit());
+        d.setPickupFreeMinutes(r.getPickupFreeMinutes()); d.setPickupWaitingPerMinute(r.getPickupWaitingPerMinute());
+        d.setDeliveryFreeMinutes(r.getDeliveryFreeMinutes()); d.setDeliveryWaitingPerMinute(r.getDeliveryWaitingPerMinute()); d.setWaitingMaxMinutes(r.getWaitingMaxMinutes());
+        d.setDangerousGoodsSurcharge(r.getDangerousGoodsSurcharge()); d.setTemperatureSurcharge(r.getTemperatureSurcharge());
+        d.setNightSurchargePercent(r.getNightSurchargePercent()); d.setNightStartHour(r.getNightStartHour()); d.setNightEndHour(r.getNightEndHour());
+        d.setEmergencySurchargePercent(r.getEmergencySurchargePercent());
+        return d;
+    }
+
+    /** The admin saves the whole form: an empty rate means "not charged". */
+    @Transactional
+    public com.bt.fretchain.primary.dto.FinanceDTO.FreightRates updateRates(com.bt.fretchain.primary.dto.FinanceDTO.FreightRates d, SystemUser actor) {
+        FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
+        for (BigDecimal m : new BigDecimal[]{d.getInsuranceMinCharge(), d.getHelperFee(), d.getLoadingUnloadingFee(), d.getLabourPerWorkerFee(), d.getLabourHourlyRate(),
+                d.getForkliftFee(), d.getCraneFee(), d.getTrolleyFee(), d.getPickupWaitingPerMinute(), d.getDeliveryWaitingPerMinute(),
+                d.getDangerousGoodsSurcharge(), d.getTemperatureSurcharge()}) {
+            if (m != null && m.signum() < 0) throw new BadRequestException("finance.amount.invalid");
+        }
+        for (BigDecimal pct : new BigDecimal[]{d.getNightSurchargePercent(), d.getEmergencySurchargePercent()}) {
+            if (pct != null && (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(1000)) > 0)) throw new BadRequestException("discount.percentage.invalid");
+        }
+        for (Integer h : new Integer[]{d.getNightStartHour(), d.getNightEndHour()}) {
+            if (h != null && (h < 0 || h > 23)) throw new BadRequestException("freight.hour.invalid");
+        }
+        for (Integer m : new Integer[]{d.getPickupFreeMinutes(), d.getDeliveryFreeMinutes(), d.getWaitingMaxMinutes()}) {
+            if (m != null && m < 0) throw new BadRequestException("finance.amount.invalid");
+        }
+        r.setInsuranceMinCharge(d.getInsuranceMinCharge()); r.setHelperFee(d.getHelperFee()); r.setLoadingUnloadingFee(d.getLoadingUnloadingFee());
+        r.setLabourPerWorkerFee(d.getLabourPerWorkerFee()); r.setLabourHourlyRate(d.getLabourHourlyRate());
+        r.setForkliftFee(d.getForkliftFee()); r.setForkliftUnit(d.getForkliftUnit() == null ? com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_INTERVENTION : d.getForkliftUnit());
+        r.setCraneFee(d.getCraneFee()); r.setCraneUnit(d.getCraneUnit() == null ? com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_INTERVENTION : d.getCraneUnit());
+        r.setTrolleyFee(d.getTrolleyFee()); r.setTrolleyUnit(d.getTrolleyUnit() == null ? com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_INTERVENTION : d.getTrolleyUnit());
+        r.setPickupFreeMinutes(d.getPickupFreeMinutes()); r.setPickupWaitingPerMinute(d.getPickupWaitingPerMinute());
+        r.setDeliveryFreeMinutes(d.getDeliveryFreeMinutes()); r.setDeliveryWaitingPerMinute(d.getDeliveryWaitingPerMinute()); r.setWaitingMaxMinutes(d.getWaitingMaxMinutes());
+        r.setDangerousGoodsSurcharge(d.getDangerousGoodsSurcharge()); r.setTemperatureSurcharge(d.getTemperatureSurcharge());
+        r.setNightSurchargePercent(d.getNightSurchargePercent()); r.setNightStartHour(d.getNightStartHour()); r.setNightEndHour(d.getNightEndHour());
+        r.setEmergencySurchargePercent(d.getEmergencySurchargePercent());
+        if (r.getRecordId() == null) r.setCreatedBy(actor.getRecordId());
+        r.setModifiedBy(actor.getRecordId());
+        settingRepository.save(r);
+        return getRates();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Fare fare(VehicleCategory vc) {
+        return new Fare(vc.getBaseCharges(), vc.getBaseFare(), vc.getBaseKm(), vc.getPerKmFare());
+    }
+
+    private static BigDecimal sum(Result r, String... codes) {
+        BigDecimal s = BigDecimal.ZERO;
+        for (FreightPriceCalculator.Line l : r.lines()) {
+            for (String c : codes) if (c.equals(l.code())) s = s.add(l.amount());
+        }
+        return s;
+    }
+
+    private static boolean isNight(LocalDateTime t, FreightPricingSetting r) {
+        if (r.getNightStartHour() == null || r.getNightEndHour() == null) return false;
+        int h = t.getHour(), a = r.getNightStartHour(), b = r.getNightEndHour();
+        return a <= b ? (h >= a && h < b) : (h >= a || h < b);
+    }
+
+    private static void copy(FreightPricingSetting from, FreightPricingSetting to) {
+        to.setInsuranceMinCharge(from.getInsuranceMinCharge());
+        to.setHelperFee(from.getHelperFee());
+        to.setLoadingUnloadingFee(from.getLoadingUnloadingFee());
+        to.setLabourPerWorkerFee(from.getLabourPerWorkerFee());
+        to.setLabourHourlyRate(from.getLabourHourlyRate());
+        to.setForkliftFee(from.getForkliftFee());
+        to.setForkliftUnit(from.getForkliftUnit());
+        to.setCraneFee(from.getCraneFee());
+        to.setCraneUnit(from.getCraneUnit());
+        to.setTrolleyFee(from.getTrolleyFee());
+        to.setTrolleyUnit(from.getTrolleyUnit());
+        to.setPickupFreeMinutes(from.getPickupFreeMinutes());
+        to.setPickupWaitingPerMinute(from.getPickupWaitingPerMinute());
+        to.setDeliveryFreeMinutes(from.getDeliveryFreeMinutes());
+        to.setDeliveryWaitingPerMinute(from.getDeliveryWaitingPerMinute());
+        to.setWaitingMaxMinutes(from.getWaitingMaxMinutes());
+        to.setDangerousGoodsSurcharge(from.getDangerousGoodsSurcharge());
+        to.setTemperatureSurcharge(from.getTemperatureSurcharge());
+        to.setNightSurchargePercent(from.getNightSurchargePercent());
+        to.setNightStartHour(from.getNightStartHour());
+        to.setNightEndHour(from.getNightEndHour());
+        to.setEmergencySurchargePercent(from.getEmergencySurchargePercent());
+    }
+}
