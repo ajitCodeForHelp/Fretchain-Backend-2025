@@ -81,6 +81,12 @@ public class WalletService {
         return wallet(WalletOwnerType.PLATFORM_TAX, 0L, null, "VAT collected");
     }
 
+    /** The available balance of an owner, or zero when no wallet exists yet. Read-only: it never creates a wallet. */
+    @Transactional(readOnly = true)
+    public BigDecimal availableOf(WalletOwnerType type, Long ownerId) {
+        return wallets.findByOwnerTypeAndOwnerId(type, ownerId).map(Wallet::getAvailableBalance).orElse(BigDecimal.ZERO);
+    }
+
     @Transactional(readOnly = true)
     public Wallet byUuid(String uuid) {
         return wallets.findByUuid(uuid).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));

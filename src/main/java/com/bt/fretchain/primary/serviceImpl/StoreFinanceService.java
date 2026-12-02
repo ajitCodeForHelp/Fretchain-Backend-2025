@@ -178,10 +178,12 @@ public class StoreFinanceService {
         // ---- VAT collected, held for the tax authority
         wallets.earn(wallets.tax(), f.getVatAmount(), WalletTxnType.VAT, "VAT", ref, "VAT " + o.getOrderNumber(), key + ":vat", 0);
 
-        // ---- cash on delivery: the party that took the cash owes it (net balance = earnings - cash collected)
-        if (o.getPaymentMethod() == StorePaymentMethod.CASH_ON_DELIVERY && f.getGrandTotal().signum() > 0) {
-            f.setCashCollected(f.getGrandTotal());
-            wallets.post(providerWallet, WalletTxnType.COD_COLLECTED, false, WalletBalanceType.AVAILABLE, f.getGrandTotal(), "COD",
+        // ---- cash on delivery: the party that took the cash owes it (net balance = earnings - cash collected).
+        // The part the customer paid from the wallet was never in cash: Fretchain already holds it.
+        BigDecimal cash = f.getGrandTotal().subtract(o.getWalletPaid() == null ? BigDecimal.ZERO : o.getWalletPaid());
+        f.setCashCollected(cash.max(BigDecimal.ZERO));
+        if (cash.signum() > 0 && o.getPaymentMethod() != StorePaymentMethod.WALLET) {
+            wallets.post(providerWallet, WalletTxnType.COD_COLLECTED, false, WalletBalanceType.AVAILABLE, cash, "COD",
                     ref, "Cash collected on delivery " + o.getOrderNumber(), key + ":cod", null, null, "System", true);
         }
 

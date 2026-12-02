@@ -50,6 +50,9 @@ public class StoreOrderDTO {
         @Size(max = 50)
         private String couponCode;
 
+        /** Pay with the wallet balance first; the rest is paid in cash on delivery. */
+        private Boolean useWallet;
+
         /** Delivery location: used for the delivery area check and the delivery time. */
         @NotNull
         @DecimalMin("-90.0")
@@ -156,6 +159,10 @@ public class StoreOrderDTO {
         /** VAT percentage and amount (shown as its own line in the bill). */
         private BigDecimal vatPercent = BigDecimal.ZERO;
         private BigDecimal vatAmount = BigDecimal.ZERO;
+        /** The customer's wallet balance, how much of the total it pays (when useWallet), and what is left to pay in cash. */
+        private BigDecimal walletBalance = BigDecimal.ZERO;
+        private BigDecimal walletApplied = BigDecimal.ZERO;
+        private BigDecimal payOnDelivery = BigDecimal.ZERO;
         private BigDecimal discountAmount = BigDecimal.ZERO;
         private BigDecimal totalAmount = BigDecimal.ZERO;
         private BigDecimal minOrderAmount;
@@ -251,6 +258,9 @@ public class StoreOrderDTO {
         private BigDecimal subtotal;
         private BigDecimal deliveryFee;
         private BigDecimal vatAmount;
+        /** Paid from the wallet, and what is left to pay on delivery. */
+        private BigDecimal walletPaid;
+        private BigDecimal payOnDelivery;
         private BigDecimal discountAmount;
         private BigDecimal totalAmount;
         private String couponCode;

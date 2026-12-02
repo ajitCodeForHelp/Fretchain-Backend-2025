@@ -47,6 +47,7 @@ public class StoreOrderService {
     private final CouponRepository couponRepository;
     private final CouponUsageRepository couponUsageRepository;
     private final StoreFinanceService finance;
+    private final WalletService walletService;
 
     /** Time zone used for "open now". Empty = server default. */
     @Value("${marketplace.time-zone:}")
@@ -153,8 +154,19 @@ public class StoreOrderService {
         q.setVatPercent(finance.vatPercent());
         q.setVatAmount(finance.vat(subtotal, q.getDeliveryFee()));
         q.setTotalAmount(subtotal.add(q.getDeliveryFee()).add(q.getVatAmount()).subtract(discount).max(BigDecimal.ZERO));
+        // ---- wallet: the balance is shown always; it is used only when the customer asks
+        BigDecimal balance = walletBalanceOf(customer);
+        q.setWalletBalance(balance);
+        q.setWalletApplied(Boolean.TRUE.equals(req.getUseWallet()) ? balance.min(q.getTotalAmount()) : BigDecimal.ZERO);
+        q.setPayOnDelivery(q.getTotalAmount().subtract(q.getWalletApplied()));
         q.setCanPlace(q.getIssues().isEmpty() && !r.lines.isEmpty());
         return r;
+    }
+
+    /** Whole francs the customer can spend now (a wallet that owes cash counts as zero). Only reads: a quote never creates a wallet. */
+    private BigDecimal walletBalanceOf(SystemUser customer) {
+        BigDecimal b = walletService.availableOf(WalletOwnerType.CUSTOMER, customer.getRecordId());
+        return b == null || b.signum() < 0 ? BigDecimal.ZERO : b.setScale(0, java.math.RoundingMode.DOWN);
     }
 
     private StoreInfo loadStore(QuoteRequest req, Resolved r) {
@@ -396,6 +408,20 @@ public class StoreOrderService {
         o.setOrderNumber((req.getStoreType() == StoreType.SHOP ? "SHP" : "FOD")
                 + LocalDate.now().toString().replace("-", "") + String.format("%05d", o.getRecordId()));
         orderRepository.save(o);
+        // ---- pay from the wallet (all or part); the rest is paid in cash on delivery
+        BigDecimal fromWallet = r.quote.getWalletApplied() == null ? BigDecimal.ZERO : r.quote.getWalletApplied();
+        if (fromWallet.signum() > 0) {
+            Wallet w = walletService.wallet(WalletOwnerType.CUSTOMER, customer.getRecordId(), customer.getUuid(), customer.getFullName());
+            // fails (and the whole order is cancelled) if the balance was spent in the meantime
+            walletService.post(w, WalletTxnType.ORDER_PAYMENT, false, WalletBalanceType.AVAILABLE, fromWallet, "ORDER_PAYMENT",
+                    new WalletService.OrderRef("STORE", o.getUuid(), o.getOrderNumber()), "Payment of " + o.getOrderNumber(),
+                    "pay:STORE:" + o.getUuid(), null, null, customer.getFullName(), false);
+            o.setWalletPaid(fromWallet);
+            boolean all = fromWallet.compareTo(o.getTotalAmount()) >= 0;
+            o.setPaymentMethod(all ? StorePaymentMethod.WALLET : StorePaymentMethod.WALLET_PLUS_CASH);
+            o.setPaymentPaid(all);
+            orderRepository.save(o);
+        }
         finance.snapshot(o, r.coupon);     // freeze the money and the commission rules of this order
 
         if (r.coupon != null) {
@@ -456,6 +482,14 @@ public class StoreOrderService {
     void releaseOrder(StoreOrder o) {
         offers.cancelOpen(o, "Order ended");
         releaseDriver(o);
+        // the part paid from the wallet goes back (once: the refund has its own idempotency key)
+        if (o.getWalletPaid() != null && o.getWalletPaid().signum() > 0 && o.getCustomer() != null) {
+            SystemUser c = o.getCustomer();
+            Wallet w = walletService.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
+            walletService.post(w, WalletTxnType.REFUND, true, WalletBalanceType.AVAILABLE, o.getWalletPaid(), "REFUND",
+                    new WalletService.OrderRef("STORE", o.getUuid(), o.getOrderNumber()), "Refund of " + o.getOrderNumber(),
+                    "refund:STORE:" + o.getUuid(), null, null, "System", false);
+        }
         for (StoreOrderItem item : o.getItems()) {
             if (o.getStoreType() == StoreType.SHOP && item.getItemUuid() != null) {
                 shopItemRepository.findWithLockByUuidAndDeletedFalse(item.getItemUuid()).ifPresent(si -> {
@@ -554,6 +588,8 @@ public class StoreOrderService {
         d.setSubtotal(o.getSubtotal());
         d.setDeliveryFee(o.getDeliveryFee());
         d.setVatAmount(o.getVatAmount());
+        d.setWalletPaid(o.getWalletPaid());
+        d.setPayOnDelivery(o.getTotalAmount().subtract(o.getWalletPaid() == null ? BigDecimal.ZERO : o.getWalletPaid()));
         d.setDiscountAmount(o.getDiscountAmount());
         d.setTotalAmount(o.getTotalAmount());
         d.setCouponCode(o.getCouponCode());

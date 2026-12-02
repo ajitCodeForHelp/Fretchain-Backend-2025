@@ -102,6 +102,10 @@ public class StoreOrder extends BaseEntity {
     private StorePaymentMethod paymentMethod = StorePaymentMethod.CASH_ON_DELIVERY;
 
     /** PENDING until delivered (cash on delivery), then PAID. */
+    /** The part of the total paid from the customer's wallet when the order was placed (refunded if the order is cancelled). */
+    @Column(name = "wallet_paid", precision = 12, scale = 2)
+    private BigDecimal walletPaid = BigDecimal.ZERO;
+
     @Column(name = "payment_paid")
     private Boolean paymentPaid = false;
 

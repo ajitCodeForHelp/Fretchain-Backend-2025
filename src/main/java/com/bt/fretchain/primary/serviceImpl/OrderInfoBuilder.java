@@ -210,14 +210,22 @@ public class OrderInfoBuilder {
         sections.add(items);
 
         OfferDTO.Section pay = section("payment", "Payment");
-        boolean cod = o.getPaymentMethod() == StorePaymentMethod.CASH_ON_DELIVERY;
+        StorePaymentMethod pm = o.getPaymentMethod();
         boolean paid = Boolean.TRUE.equals(o.getPaymentPaid());
-        add(pay, "Method", cod ? "Cash on delivery" : pretty(o.getPaymentMethod() == null ? null : o.getPaymentMethod().name()));
-        if (cod && !paid) {
-            v.setCashToCollect(o.getTotalAmount());
-            pay.getRows().add(new OfferDTO.Row("Collect from the customer", money(o.getTotalAmount()), true));
+        java.math.BigDecimal fromWallet = o.getWalletPaid() == null ? java.math.BigDecimal.ZERO : o.getWalletPaid();
+        java.math.BigDecimal due = o.getTotalAmount().subtract(fromWallet).max(java.math.BigDecimal.ZERO);
+        add(pay, "Method", pm == StorePaymentMethod.WALLET ? "Paid from the customer's wallet"
+                : pm == StorePaymentMethod.WALLET_PLUS_CASH ? "Wallet + cash on delivery"
+                : pm == StorePaymentMethod.CASH_ON_DELIVERY || pm == null ? "Cash on delivery" : pretty(pm.name()));
+        if (fromWallet.signum() > 0) {
+            pay.getRows().add(new OfferDTO.Row("Already paid from the wallet", money(fromWallet), false));
+        }
+        if (due.signum() > 0 && !paid) {
+            v.setCashToCollect(due);
+            pay.getRows().add(new OfferDTO.Row("Collect from the customer", money(due), true));
         } else {
-            add(pay, "Status", paid ? "Already paid" : "Pay later");
+            add(pay, "Status", paid || due.signum() == 0 ? "Already paid" : "Pay later");
+            paid = paid || due.signum() == 0;
         }
         v.setPaymentPaid(paid);
         sections.add(pay);
