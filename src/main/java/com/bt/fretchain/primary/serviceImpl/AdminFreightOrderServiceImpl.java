@@ -66,6 +66,8 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
     private final DispatchService dispatch;
 
     private final ProofService proofService;
+
+    private final FreightFinanceService freightFinance;
     @Override
     @Transactional(readOnly = true)
     public DataTableResponsePacket<AdminFreightOrderDTO.ListResponse> getListData(
@@ -172,6 +174,8 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         log.setStatusTime(LocalDateTime.now());
 
         statusLogRepository.save(log);
+        if (status == OrderStatus.DELIVERED) freightFinance.onDelivered(savedOrder);
+        else if (status == OrderStatus.CANCELLED_BY_ADMIN || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER) freightFinance.refundWallet(savedOrder);
         notifier.freight(savedOrder, status);
     }
 

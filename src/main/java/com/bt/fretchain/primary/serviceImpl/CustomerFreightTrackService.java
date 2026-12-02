@@ -46,6 +46,7 @@ public class CustomerFreightTrackService {
     private final OrderNotifier notifier;
     private final ProofService proofService;
     private final OrderInfoBuilder info;
+    private final FreightFinanceService freightFinance;
 
     @Transactional(readOnly = true)
     public DataTableResponsePacket<Card> list(ListRequest req, SystemUser customer) {
@@ -125,6 +126,7 @@ public class CustomerFreightTrackService {
         o.setOrderStatus(OrderStatus.CANCELLED_BY_CUSTOMER);
         o.setModifiedBy(customer.getRecordId());
         orders.save(o);
+        freightFinance.refundWallet(o);
         FreightOrderStatusLog l = new FreightOrderStatusLog();
         l.setFreightOrder(o);
         l.setOrderStatus(OrderStatus.CANCELLED_BY_CUSTOMER);

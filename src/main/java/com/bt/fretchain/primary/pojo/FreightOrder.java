@@ -102,4 +102,13 @@ public class FreightOrder extends BaseEntity {
     /** The customer's pricing choices (helpers, workers, hours, emergency, truck lines) as JSON: the price can be recomputed from it. */
     @Column(name = "pricing_options", columnDefinition = "TEXT")
     private String pricingOptions;
+
+    /** COD, WALLET or WALLET_PLUS_CASH. Cash is collected by the driver at delivery. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", length = 25)
+    private com.bt.fretchain.primary.pojo.enums.StorePaymentMethod paymentMethod = com.bt.fretchain.primary.pojo.enums.StorePaymentMethod.CASH_ON_DELIVERY;
+
+    /** Paid from the customer's wallet when the order was placed (refunded if the order is cancelled). */
+    @Column(name = "wallet_paid", precision = 14, scale = 2)
+    private BigDecimal walletPaid = BigDecimal.ZERO;
 }

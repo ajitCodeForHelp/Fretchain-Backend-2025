@@ -67,6 +67,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
     private final FreightOrderChargeRepository chargeRepository;
 
+    private final FreightFinanceService freightFinance;
+
     private final com.fasterxml.jackson.databind.ObjectMapper jsonMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Override
@@ -444,7 +446,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
     @Override
     @Transactional
     public CustomerFreightOrderDTO.PlaceOrderResponse placeOrder(
-            String orderUuid , SystemUser customer
+            String orderUuid , SystemUser customer, boolean useWallet
     ) {
 
         FreightOrder order =
@@ -468,6 +470,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         }
 
         order.setOrderStatus(OrderStatus.PLACED);
+        freightFinance.payFromWallet(order, customer, useWallet);
 
         FreightOrder savedOrder =
                 freightOrderRepository.save(order);
@@ -490,6 +493,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         response.setOrderNumber(savedOrder.getOrderNumber());
         response.setOrderStatus(savedOrder.getOrderStatus());
         response.setTotalAmount(savedOrder.getTotalAmount());
+        response.setWalletPaid(savedOrder.getWalletPaid());
+        response.setPayOnDelivery(savedOrder.getTotalAmount().subtract(savedOrder.getWalletPaid() == null ? java.math.BigDecimal.ZERO : savedOrder.getWalletPaid()));
 
         return response;
     }

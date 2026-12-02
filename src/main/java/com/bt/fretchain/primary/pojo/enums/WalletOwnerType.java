@@ -8,5 +8,7 @@ public enum WalletOwnerType {
     SHOP,
     RESTAURANT,
     PLATFORM,
-    PLATFORM_TAX
+    PLATFORM_TAX,
+    /** Insurance premiums collected with freight orders, to be paid to the insurer. */
+    PLATFORM_INSURANCE
 }

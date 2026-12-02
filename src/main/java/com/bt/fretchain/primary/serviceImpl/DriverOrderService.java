@@ -30,6 +30,7 @@ public class DriverOrderService {
     private final OrderNotifier notifier;
     private final ProofService proofService;
     private final StoreFinanceService finance;
+    private final FreightFinanceService freightFinance;
 
     /** Presses the driver's next button. `expectedStep` guards against a double tap / stale screen. */
     @Transactional
@@ -140,6 +141,7 @@ public class DriverOrderService {
         if (next == OrderStatus.DELIVERED) {
             driver.setAvailable(true);
             drivers.save(driver);
+            freightFinance.onDelivered(o);
         }
         notifier.freight(o, next);
     }

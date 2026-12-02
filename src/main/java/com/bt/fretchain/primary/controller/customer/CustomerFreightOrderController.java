@@ -82,7 +82,8 @@ public class CustomerFreightOrderController extends _BaseController {
 
     @PostMapping("/{orderUuid}/place-order")
     public ResponseEntity<ResponseData> placeOrder(
-            @PathVariable String orderUuid
+            @PathVariable String orderUuid,
+            @RequestBody(required = false) com.bt.fretchain.primary.dto.CustomerFreightOrderDTO.PlaceRequest body
     ) {
 
         SystemUser user = getLoggedInUser();
@@ -91,7 +92,7 @@ public class CustomerFreightOrderController extends _BaseController {
                 ResponseData.builder()
                         .statusCode(200)
                         .message("order.placed")
-                        .data(customerFreightOrderService.placeOrder(orderUuid, user))
+                        .data(customerFreightOrderService.placeOrder(orderUuid, user, body != null && body.isUseWallet()))
                         .build()
         );
     }

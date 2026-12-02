@@ -39,6 +39,7 @@ public class OrderInfoBuilder {
     private final FreightOrderBulkMaterialDetailRepository bulk;
     private final FreightOrderParcelDetailRepository parcels;
     private final FreightOrderDocumentRepository documents;
+    private final FreightFinanceService freightFinance;
 
     // ================================================================ freight
 
@@ -62,6 +63,26 @@ public class OrderInfoBuilder {
         else if (type == FreightOrderType.BREAK_BULK) breakBulkSection(o, sections);
         else if (type == FreightOrderType.BULK_MATERIAL) bulkSection(o, v, sections);
         else if (type == FreightOrderType.PARCEL) parcelSection(o, v, sections);
+
+        // what the driver collects from the customer: the bill (waiting time included) minus what the wallet paid
+        if (o.getTotalAmount() != null && o.getTotalAmount().signum() > 0) {
+            java.math.BigDecimal fromWallet = o.getWalletPaid() == null ? java.math.BigDecimal.ZERO : o.getWalletPaid();
+            java.math.BigDecimal cash = freightFinance.cashDue(o);
+            OfferDTO.Section fpay = section("freight-payment", "Payment");
+            StorePaymentMethod pm = o.getPaymentMethod();
+            add(fpay, "Method", pm == StorePaymentMethod.WALLET ? "Paid from the customer's wallet"
+                    : pm == StorePaymentMethod.WALLET_PLUS_CASH ? "Wallet + cash on delivery" : "Cash on delivery");
+            if (fromWallet.signum() > 0) fpay.getRows().add(new OfferDTO.Row("Already paid from the wallet", money(fromWallet), false));
+            if (cash.signum() > 0 && o.getOrderStatus() != com.bt.fretchain.primary.pojo.enums.OrderStatus.DELIVERED) {
+                java.math.BigDecimal prev = v.getCashToCollect() == null ? java.math.BigDecimal.ZERO : v.getCashToCollect();
+                v.setCashToCollect(prev.add(cash));
+                fpay.getRows().add(new OfferDTO.Row("Collect from the customer", money(cash), true));
+                fpay.getRows().add(new OfferDTO.Row("Waiting time beyond the free period is added at delivery", "", false));
+            } else {
+                add(fpay, "Status", "Paid");
+            }
+            sections.add(fpay);
+        }
 
         // files the customer attached (cargo photos, packing list, invoice)
         List<FreightOrderDocument> docs = documents.findByFreightOrder(o);

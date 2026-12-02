@@ -20,7 +20,7 @@ public interface CustomerFreightOrderService {
 
     CustomerFreightOrderDTO.OrderDetailResponse orderDetail(String orderUuid, SystemUser customer);
 
-    CustomerFreightOrderDTO.PlaceOrderResponse placeOrder(String orderUuid, SystemUser customer);
+    CustomerFreightOrderDTO.PlaceOrderResponse placeOrder(String orderUuid, SystemUser customer, boolean useWallet);
 
     CustomerFreightOrderDTO.OrderDetailResponse getDraftOrder(
             SystemUser customer,

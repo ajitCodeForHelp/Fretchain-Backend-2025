@@ -163,6 +163,12 @@ public class CustomerFreightOrderDTO {
         private BigDecimal totalAmount;
     }
 
+    @Getter
+    @Setter
+    public static class PlaceRequest {
+        private boolean useWallet;
+    }
+
 
     @Getter
     @Setter
@@ -411,6 +417,8 @@ public class CustomerFreightOrderDTO {
         private String orderNumber;
         private OrderStatus orderStatus;
         private BigDecimal totalAmount;
+        private BigDecimal walletPaid;
+        private BigDecimal payOnDelivery;
     }
 
 

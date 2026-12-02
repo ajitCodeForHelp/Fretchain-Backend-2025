@@ -1,0 +1,268 @@
+package com.bt.fretchain.primary.serviceImpl;
+
+import com.bt.fretchain.exception.BadRequestException;
+import com.bt.fretchain.primary.finance.FinanceCalculator;
+import com.bt.fretchain.primary.finance.FreightPriceCalculator;
+import com.bt.fretchain.primary.pojo.*;
+import com.bt.fretchain.primary.pojo.enums.*;
+import com.bt.fretchain.primary.repository.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.bt.fretchain.primary.finance.FinanceCalculator.percentOf;
+import static com.bt.fretchain.primary.finance.FinanceCalculator.xaf;
+
+/**
+ * Money of freight orders:
+ *  - payment: from the customer's wallet (all or part) at placement, the rest in cash to the driver on delivery;
+ *  - waiting time: measured from the driver's arrival and departure at the pickup and at each drop, charged beyond the free period;
+ *  - settlement at delivery: Fretchain's commission on every taxable line, the rest to the driver (or the fleet owner), VAT to the tax
+ *    account and the insurance premium to its own account; the cash the driver took is owed by him (see StoreFinanceService);
+ *  - refund of the wallet part when the order is cancelled.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FreightFinanceService {
+
+    private final FreightOrderChargeRepository charges;
+    private final FreightOrderPricingRepository pricings;
+    private final FreightOrderStatusLogRepository statusLogs;
+    private final OrderFinancialRepository financials;
+    private final VendorMasterRepository vendorRepository;
+    private final SystemPricingRepository systemPricingRepository;
+    private final FreightPricingService pricing;
+    private final FinanceSettingService settings;
+    private final WalletService wallets;
+
+    /** What waiting cost at each place, from the measured times. */
+    public record Waiting(int pickupMinutes, BigDecimal pickupCharge, int deliveryMinutes, BigDecimal deliveryCharge, BigDecimal vat) {
+        public BigDecimal charges() {
+            return pickupCharge.add(deliveryCharge);
+        }
+
+        public BigDecimal total() {
+            return charges().add(vat);
+        }
+    }
+
+    // ---------------------------------------------------------------- payment at placement
+
+    /** Pays from the wallet what it can cover (never more than the total). The rest stays cash on delivery. */
+    @Transactional
+    public void payFromWallet(FreightOrder o, SystemUser customer, boolean useWallet) {
+        snapshot(o);
+        if (!useWallet || o.getTotalAmount() == null || o.getTotalAmount().signum() <= 0) return;
+        BigDecimal balance = wallets.availableOf(WalletOwnerType.CUSTOMER, customer.getRecordId()).setScale(0, java.math.RoundingMode.DOWN);
+        BigDecimal applied = balance.min(o.getTotalAmount());
+        if (applied.signum() <= 0) return;
+        Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, customer.getRecordId(), customer.getUuid(), customer.getFullName());
+        wallets.post(w, WalletTxnType.ORDER_PAYMENT, false, WalletBalanceType.AVAILABLE, applied, "ORDER_PAYMENT",
+                new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber()), "Payment of " + o.getOrderNumber(),
+                "pay:FREIGHT:" + o.getUuid(), null, null, customer.getFullName(), false);
+        o.setWalletPaid(applied);
+        o.setPaymentMethod(applied.compareTo(o.getTotalAmount()) >= 0 ? StorePaymentMethod.WALLET : StorePaymentMethod.WALLET_PLUS_CASH);
+    }
+
+    /** The wallet part goes back when the order is cancelled (once: the refund has its own idempotency key). */
+    @Transactional
+    public void refundWallet(FreightOrder o) {
+        if (o.getWalletPaid() == null || o.getWalletPaid().signum() <= 0 || o.getCustomer() == null) return;
+        SystemUser c = o.getCustomer();
+        Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
+        wallets.post(w, WalletTxnType.REFUND, true, WalletBalanceType.AVAILABLE, o.getWalletPaid(), "REFUND",
+                new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber()), "Refund of " + o.getOrderNumber(),
+                "refund:FREIGHT:" + o.getUuid(), null, null, "System", false);
+    }
+
+    // ---------------------------------------------------------------- waiting time
+
+    /** Waiting charged so far, from the arrival / departure times in the order's history. */
+    @Transactional(readOnly = true)
+    public Waiting waiting(FreightOrder o) {
+        FreightPricingSetting r = pricing.rules();
+        List<FreightOrderStatusLog> logs = statusLogs.findByFreightOrderOrderByStatusTimeAsc(o);
+        int pickupMin = 0;
+        int deliveryMin = 0;
+        BigDecimal pickupCharge = BigDecimal.ZERO;
+        BigDecimal deliveryCharge = BigDecimal.ZERO;
+        LocalDateTime arrivedPickup = null;
+        LocalDateTime arrivedDrop = null;
+        boolean pickupDone = false;
+        for (FreightOrderStatusLog l : logs) {
+            if (l.getStatusTime() == null || l.getOrderStatus() == null) continue;
+            switch (l.getOrderStatus()) {
+                case PICKUP_ARRIVED -> { if (!pickupDone && arrivedPickup == null) arrivedPickup = l.getStatusTime(); }
+                case IN_TRANSIT -> {
+                    if (!pickupDone && arrivedPickup != null) {          // the driver left the pickup
+                        int m = minutes(arrivedPickup, l.getStatusTime());
+                        pickupMin = m;
+                        pickupCharge = FreightPriceCalculator.waiting(m, r.getPickupFreeMinutes(), r.getPickupWaitingPerMinute(), r.getWaitingMaxMinutes());
+                        pickupDone = true;
+                    }
+                }
+                case DROP_ARRIVED -> arrivedDrop = l.getStatusTime();
+                case UNLOADING_COMPLETED -> {
+                    if (arrivedDrop != null) {                           // the driver is done at this drop
+                        int m = minutes(arrivedDrop, l.getStatusTime());
+                        deliveryMin += m;
+                        deliveryCharge = deliveryCharge.add(FreightPriceCalculator.waiting(m, r.getDeliveryFreeMinutes(), r.getDeliveryWaitingPerMinute(), r.getWaitingMaxMinutes()));
+                        arrivedDrop = null;
+                    }
+                }
+                default -> { }
+            }
+        }
+        BigDecimal vat = percentOf(pickupCharge.add(deliveryCharge), vatPercent());
+        return new Waiting(pickupMin, pickupCharge, deliveryMin, deliveryCharge, vat);
+    }
+
+    /** What the driver must collect in cash if the order were delivered now: total + waiting - what the wallet already paid. */
+    @Transactional(readOnly = true)
+    public BigDecimal cashDue(FreightOrder o) {
+        if (o.getTotalAmount() == null) return BigDecimal.ZERO;
+        BigDecimal total = o.getTotalAmount().add(waiting(o).total());
+        BigDecimal paid = o.getWalletPaid() == null ? BigDecimal.ZERO : o.getWalletPaid();
+        return total.subtract(paid).max(BigDecimal.ZERO);
+    }
+
+    // ---------------------------------------------------------------- delivered: waiting lines + settlement
+
+    @Transactional
+    public void onDelivered(FreightOrder o) {
+        OrderFinancial f = snapshot(o);
+        if (Boolean.TRUE.equals(f.getSettled())) return;
+
+        // ---- waiting time becomes part of the bill
+        Waiting w = waiting(o);
+        if (w.charges().signum() > 0 && charges.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(o.getRecordId()).stream().noneMatch(c -> Boolean.TRUE.equals(c.getActual()))) {
+            int order = 100;
+            if (w.pickupCharge().signum() > 0) addActual(o, "WAITING_PICKUP", "Waiting at pickup (" + w.pickupMinutes() + " min)", w.pickupCharge(), order++);
+            if (w.deliveryCharge().signum() > 0) addActual(o, "WAITING_DELIVERY", "Waiting at delivery (" + w.deliveryMinutes() + " min)", w.deliveryCharge(), order++);
+            o.setTotalAmount(o.getTotalAmount().add(w.total()));
+            pricings.findByFreightOrder(o).ifPresent(p -> {
+                p.setWaitingCharges(w.charges());
+                p.setTaxAmount(p.getTaxAmount().add(w.vat()));
+                p.setSubTotal(p.getSubTotal().add(w.charges()));
+                p.setTotalAmount(o.getTotalAmount());
+                pricings.save(p);
+            });
+        }
+
+        // ---- the shares
+        List<FreightOrderCharge> lines = charges.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(o.getRecordId());
+        BigDecimal commissionable = BigDecimal.ZERO;
+        BigDecimal insurance = BigDecimal.ZERO;
+        for (FreightOrderCharge c : lines) {
+            if ("INSURANCE".equals(c.getCode())) insurance = insurance.add(c.getAmount());
+            else if (Boolean.TRUE.equals(c.getTaxable())) commissionable = commissionable.add(c.getAmount());
+        }
+        // VAT is what the customer was billed (order total minus the lines), so the books always match the bill
+        BigDecimal vat = o.getTotalAmount().subtract(commissionable).subtract(insurance).max(BigDecimal.ZERO);
+        Driver driver = o.getDriver();
+        BigDecimal pct = nz(f.getFreightCommissionPercent());
+        Wallet providerWallet;
+        DeliveryProvider provider;
+        if (driver == null) {
+            provider = DeliveryProvider.STORE_SELF;
+            providerWallet = wallets.platform();                       // no driver: nothing can be paid out (should not happen)
+        } else if (driver.getVendor() == null) {
+            provider = DeliveryProvider.INDEPENDENT_DRIVER;
+            providerWallet = wallets.wallet(WalletOwnerType.DRIVER, driver.getRecordId(), driver.getUuid(), driver.getFullName());
+        } else {
+            provider = DeliveryProvider.FLEET_OWNER;
+            SystemUser v = driver.getVendor();
+            BigDecimal custom = vendorRepository.findByUser_RecordIdAndDeletedFalse(v.getRecordId()).map(VendorMaster::getCommissionPercentage).orElse(null);
+            if (custom != null) pct = custom;
+            providerWallet = wallets.wallet(WalletOwnerType.VENDOR, v.getRecordId(), v.getUuid(), v.getFullName());
+        }
+        FinanceCalculator.DeliverySplit split = FinanceCalculator.deliverySplit(commissionable, pct);
+        BigDecimal grand = commissionable.add(insurance).add(vat);
+
+        String key = "settle:FREIGHT:" + o.getUuid();
+        WalletService.OrderRef ref = new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber());
+        int hold = f.getHoldHours() == null ? 0 : f.getHoldHours();
+        wallets.earn(providerWallet, split.earning(), WalletTxnType.EARNING, "FREIGHT_" + provider.name(), ref,
+                "Freight " + o.getOrderNumber() + " (Fretchain commission " + pct.stripTrailingZeros().toPlainString() + "%)", key + ":earning", hold);
+        wallets.earn(wallets.platform(), split.commission(), WalletTxnType.COMMISSION, "FREIGHT_COMMISSION", ref, "Freight commission " + o.getOrderNumber(), key + ":commission", 0);
+        wallets.earn(wallets.tax(), vat, WalletTxnType.VAT, "VAT", ref, "VAT " + o.getOrderNumber(), key + ":vat", 0);
+        Wallet ins = wallets.wallet(WalletOwnerType.PLATFORM_INSURANCE, 0L, null, "Insurance premiums");
+        wallets.earn(ins, insurance, WalletTxnType.EARNING, "INSURANCE_PREMIUM", ref, "Insurance premium " + o.getOrderNumber(), key + ":insurance", 0);
+
+        // ---- the driver (or fleet owner) took the cash part: he owes it
+        BigDecimal cash = grand.subtract(o.getWalletPaid() == null ? BigDecimal.ZERO : o.getWalletPaid());
+        f.setCashCollected(cash.max(BigDecimal.ZERO));
+        if (cash.signum() > 0 && o.getPaymentMethod() != StorePaymentMethod.WALLET && driver != null) {
+            wallets.post(providerWallet, WalletTxnType.COD_COLLECTED, false, WalletBalanceType.AVAILABLE, cash, "COD", ref,
+                    "Cash collected on delivery " + o.getOrderNumber(), key + ":cod", null, null, "System", true);
+        }
+
+        f.setItemTotal(BigDecimal.ZERO);
+        f.setDeliveryFee(commissionable);
+        f.setVatAmount(vat);
+        f.setGrandTotal(grand);
+        f.setDeliveryProvider(provider);
+        f.setDeliveryCommissionPercent(pct);
+        f.setDeliveryCommission(split.commission());
+        f.setDeliveryEarning(split.earning());
+        f.setSettled(true);
+        f.setSettledAt(LocalDateTime.now());
+        financials.save(f);
+        log.info("Settled freight order {}: provider {} ({}), commission {}, VAT {}, insurance {}", o.getOrderNumber(), split.earning(), provider, split.commission(), vat, insurance);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** The order's money and the rules in force, frozen once (at placement). */
+    @Transactional
+    public OrderFinancial snapshot(FreightOrder o) {
+        OrderFinancial existing = financials.findByOrderTypeAndOrderUuid("FREIGHT", o.getUuid()).orElse(null);
+        if (existing != null) return existing;
+        FinanceSetting s = settings.current();
+        OrderFinancial f = new OrderFinancial();
+        f.setOrderType("FREIGHT");
+        f.setOrderUuid(o.getUuid());
+        f.setOrderNumber(o.getOrderNumber());
+        f.setVatPercent(vatPercent());
+        f.setGrandTotal(o.getTotalAmount() == null ? BigDecimal.ZERO : o.getTotalAmount());
+        f.setFreightCommissionPercent(s.getFreightCommissionPercent());
+        f.setHoldHours(s.getSettlementHoldHours() == null ? 0 : s.getSettlementHoldHours());
+        return financials.save(f);
+    }
+
+    private void addActual(FreightOrder o, String code, String label, BigDecimal amount, int order) {
+        FreightOrderCharge c = new FreightOrderCharge();
+        c.setFreightOrder(o);
+        c.setCode(code);
+        c.setLabel(label);
+        c.setQuantity(BigDecimal.ONE);
+        c.setUnitPrice(amount);
+        c.setAmount(amount);
+        c.setTaxable(true);
+        c.setActual(true);
+        c.setSortOrder(order);
+        charges.save(c);
+    }
+
+    private BigDecimal vatPercent() {
+        BigDecimal v = systemPricingRepository.findTopByOrderByRecordIdAsc().map(SystemPricing::getTaxPercentage).orElse(null);
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static int minutes(LocalDateTime from, LocalDateTime to) {
+        long s = Math.max(0, Duration.between(from, to).getSeconds());
+        return (int) ((s + 59) / 60);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
