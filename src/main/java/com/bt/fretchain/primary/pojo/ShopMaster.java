@@ -127,7 +127,8 @@ public class ShopMaster extends BaseEntity {
     private BigDecimal deliveryFee;
 
     @Column(name = "commission_percentage", precision = 5, scale = 2)
-    private BigDecimal commissionPercentage = BigDecimal.ZERO;
+    /** Fretchain's commission on this store's item sales. Null = the platform default (Finance settings). */
+    private BigDecimal commissionPercentage;
 
     // ---------------- Ratings (denormalised, updated by review module) ----------------
 

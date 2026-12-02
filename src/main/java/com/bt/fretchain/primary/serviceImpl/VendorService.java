@@ -120,6 +120,7 @@ public class VendorService {
         VendorMaster v = new VendorMaster();
         v.setUser(user);
         applyProfile(v, req);
+        checkPercent(req.getCommissionPercentage());
         v.setCommissionPercentage(req.getCommissionPercentage());
         v.setStatus(VendorStatus.APPROVED);
         v.setSelfRegistered(false);
@@ -138,6 +139,7 @@ public class VendorService {
         loginHelper.update(v.getUser(), name, req.getLoginEmail(), req.getLoginMobile(),
                 req.getPassword(), actor.getRecordId());
         applyProfile(v, req);
+        checkPercent(req.getCommissionPercentage());
         v.setCommissionPercentage(req.getCommissionPercentage());
         v.setModifiedBy(actor.getRecordId());
         return toDetail(vendorRepository.save(v));
@@ -353,5 +355,12 @@ public class VendorService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    /** A vendor's own agreed commission: empty = the platform default, otherwise 0 to 100. */
+    private static void checkPercent(java.math.BigDecimal p) {
+        if (p != null && (p.signum() < 0 || p.compareTo(java.math.BigDecimal.valueOf(100)) > 0)) {
+            throw new BadRequestException("discount.percentage.invalid");
+        }
     }
 }

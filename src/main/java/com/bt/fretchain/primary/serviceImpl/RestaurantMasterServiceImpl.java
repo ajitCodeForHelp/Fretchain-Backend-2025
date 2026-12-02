@@ -219,8 +219,10 @@ public class RestaurantMasterServiceImpl implements RestaurantMasterService {
         if (entity.getAcceptingOrders() == null) {
             entity.setAcceptingOrders(true);
         }
-        if (entity.getCommissionPercentage() == null) {
-            entity.setCommissionPercentage(BigDecimal.ZERO);
+        // empty = the platform default (Finance settings); a number, 0 included, is this store's own commission
+        BigDecimal pct = entity.getCommissionPercentage();
+        if (pct != null && (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(100)) > 0)) {
+            throw new com.bt.fretchain.exception.BadRequestException("discount.percentage.invalid");
         }
     }
 

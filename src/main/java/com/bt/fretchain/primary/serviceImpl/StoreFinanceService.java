@@ -97,7 +97,7 @@ public class StoreFinanceService {
         BigDecimal own = o.getStoreType() == StoreType.SHOP
                 ? (o.getShop() == null ? null : o.getShop().getCommissionPercentage())
                 : (o.getRestaurant() == null ? null : o.getRestaurant().getCommissionPercentage());
-        BigDecimal pct = own != null && own.signum() > 0 ? own
+        BigDecimal pct = own != null ? own
                 : o.getStoreType() == StoreType.SHOP ? s.getShopCommissionPercent() : s.getRestaurantCommissionPercent();
         f.setItemCommissionPercent(pct);
         ItemSplit split = FinanceCalculator.itemSplit(f.getItemTotal(), cost.storeBorne(), pct);
@@ -146,7 +146,7 @@ public class StoreFinanceService {
             // a fleet owner's own agreed percentage (set when the vendor was added) wins over the platform default
             BigDecimal custom = vendorRepository.findByUser_RecordIdAndDeletedFalse(v.getRecordId()).map(VendorMaster::getCommissionPercentage).orElse(null);
             pct = storeFleet ? nzp(f.getStoreDriverCommissionPercent())
-                    : custom != null && custom.signum() > 0 ? custom : nzp(f.getFleetCommissionPercent());
+                    : custom != null ? custom : nzp(f.getFleetCommissionPercent());
             providerWallet = wallets.wallet(WalletOwnerType.VENDOR, v.getRecordId(), v.getUuid(), v.getFullName());
         }
         DeliverySplit delivery = FinanceCalculator.deliverySplit(f.getDeliveryFee(), pct);
