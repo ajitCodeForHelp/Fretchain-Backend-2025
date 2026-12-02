@@ -162,4 +162,39 @@ public class FinanceDTO {
         private long completedWithdrawalsCount;
         private List<Map<String, Object>> recentSettlements = new ArrayList<>();
     }
+
+    // ---------------------------------------------------------------- customer top-ups
+
+    @Getter
+    @Setter
+    public static class TopupRequest {
+        private BigDecimal amount;
+        /** the Orange Money number that pays (with or without +237) */
+        private String msisdn;
+    }
+
+    @Getter
+    @Setter
+    public static class PaymentView {
+        private String reference;
+        private com.bt.fretchain.primary.pojo.enums.PaymentStatus status;
+        private BigDecimal amount;
+        /** masked, e.g. 69****123 */
+        private String msisdn;
+        private String message;
+        private LocalDateTime createdAt;
+        private LocalDateTime completedAt;
+        private LocalDateTime expiresAt;
+        /** true when the screen should keep checking */
+        private boolean waiting;
+    }
+
+    @Getter
+    @Setter
+    public static class WalletConfig {
+        /** false when Orange Money is not set up on this server (top-up is hidden) */
+        private boolean topupAvailable;
+        private BigDecimal minTopup;
+        private BigDecimal maxTopup;
+    }
 }
