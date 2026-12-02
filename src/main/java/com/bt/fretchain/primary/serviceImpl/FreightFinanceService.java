@@ -42,6 +42,7 @@ public class FreightFinanceService {
     private final FreightPricingService pricing;
     private final FinanceSettingService settings;
     private final WalletService wallets;
+    private final PaymentMethodService paymentMethods;
 
     /** What waiting cost at each place, from the measured times. */
     public record Waiting(int pickupMinutes, BigDecimal pickupCharge, int deliveryMinutes, BigDecimal deliveryCharge, BigDecimal vat) {
@@ -60,6 +61,12 @@ public class FreightFinanceService {
     @Transactional
     public void payFromWallet(FreightOrder o, SystemUser customer, boolean useWallet) {
         snapshot(o);
+        BigDecimal wantWallet = BigDecimal.ZERO;
+        if (useWallet && o.getTotalAmount() != null && o.getTotalAmount().signum() > 0) {
+            wantWallet = wallets.availableOf(WalletOwnerType.CUSTOMER, customer.getRecordId()).setScale(0, java.math.RoundingMode.DOWN).max(BigDecimal.ZERO).min(o.getTotalAmount());
+        }
+        BigDecimal total = o.getTotalAmount() == null ? BigDecimal.ZERO : o.getTotalAmount();
+        paymentMethods.assertPlaceable(com.bt.fretchain.primary.pojo.enums.PaymentOrderType.FREIGHT, wantWallet, total.subtract(wantWallet));
         if (!useWallet || o.getTotalAmount() == null || o.getTotalAmount().signum() <= 0) return;
         BigDecimal balance = wallets.availableOf(WalletOwnerType.CUSTOMER, customer.getRecordId()).setScale(0, java.math.RoundingMode.DOWN);
         BigDecimal applied = balance.min(o.getTotalAmount());

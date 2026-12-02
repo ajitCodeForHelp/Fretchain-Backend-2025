@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class FinanceController extends _BaseController {
 
+    private final com.bt.fretchain.primary.serviceImpl.PaymentMethodService paymentMethods;
     private final FinanceSettingService settings;
     private final WalletService wallets;
     private final WithdrawalService withdrawals;
@@ -50,6 +51,17 @@ public class FinanceController extends _BaseController {
     @PutMapping("/admin/api/settings/freight-pricing")
     public ResponseEntity<ResponseData> updateFreightRates(@RequestBody FinanceDTO.FreightRates request) {
         return ok(freightPricing.updateRates(request, getLoggedInUser()), "record.updated");
+    }
+
+    // ---- payment methods per kind of order
+    @GetMapping("/admin/api/settings/payment-methods")
+    public ResponseEntity<ResponseData> paymentMethods() {
+        return ok(paymentMethods.matrix(), "record.fetched");
+    }
+
+    @PutMapping("/admin/api/settings/payment-methods")
+    public ResponseEntity<ResponseData> updatePaymentMethods(@RequestBody java.util.List<com.bt.fretchain.primary.serviceImpl.PaymentMethodService.Update> request) {
+        return ok(paymentMethods.update(request), "record.updated");
     }
 
     // ---- wallets

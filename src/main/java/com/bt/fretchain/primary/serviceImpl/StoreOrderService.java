@@ -38,6 +38,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class StoreOrderService {
 
+    private final PaymentMethodService paymentMethods;
     private final OfferService offers;
     private final StoreOrderRepository orderRepository;
     private final ShopMasterRepository shopRepository;
@@ -408,6 +409,8 @@ public class StoreOrderService {
         o.setOrderNumber((req.getStoreType() == StoreType.SHOP ? "SHP" : "FOD")
                 + LocalDate.now().toString().replace("-", "") + String.format("%05d", o.getRecordId()));
         orderRepository.save(o);
+        paymentMethods.assertPlaceable(req.getStoreType() == StoreType.SHOP ? com.bt.fretchain.primary.pojo.enums.PaymentOrderType.SHOP : com.bt.fretchain.primary.pojo.enums.PaymentOrderType.RESTAURANT,
+                r.quote.getWalletApplied(), r.quote.getPayOnDelivery());
         // ---- pay from the wallet (all or part); the rest is paid in cash on delivery
         BigDecimal fromWallet = r.quote.getWalletApplied() == null ? BigDecimal.ZERO : r.quote.getWalletApplied();
         if (fromWallet.signum() > 0) {

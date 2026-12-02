@@ -22,6 +22,7 @@ public class CustomerWalletController extends _BaseController {
 
     private final WalletService wallets;
     private final PaymentService payments;
+    private final com.bt.fretchain.primary.serviceImpl.PaymentMethodService paymentMethods;
 
     private Wallet wallet(SystemUser u) {
         if (u == null || u.getUserType() != UserTypeEnum.CUSTOMER) throw new ForbiddenException("access.denied");
@@ -37,6 +38,12 @@ public class CustomerWalletController extends _BaseController {
     @GetMapping("/config")
     public ResponseEntity<ResponseData> config() {
         return ok(payments.config(), "record.fetched");
+    }
+
+    /** The payment methods to show for a kind of order (SHOP, RESTAURANT or FREIGHT): only those the admin switched on. */
+    @GetMapping("/methods")
+    public ResponseEntity<ResponseData> methods(@RequestParam com.bt.fretchain.primary.pojo.enums.PaymentOrderType orderType) {
+        return ok(paymentMethods.offered(orderType), "record.fetched");
     }
 
     @PostMapping("/transactions/list")
