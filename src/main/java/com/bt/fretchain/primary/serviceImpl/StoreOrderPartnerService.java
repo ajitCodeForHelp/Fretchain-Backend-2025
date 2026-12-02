@@ -43,6 +43,7 @@ public class StoreOrderPartnerService {
     private final DriverRepository driverRepository;
     private final OfferService offers;
     private final OrderNotifier notifier;
+    private final StoreFinanceService finance;
 
     @Transactional(readOnly = true)
     public DataTableResponsePacket<Card> list(StoreType type, Long storeId, PartnerListRequest req, boolean canChangeStatus) {
@@ -400,6 +401,7 @@ public class StoreOrderPartnerService {
         if (next == StoreOrderStatus.DELIVERED) {
             o.setPaymentPaid(true);             // cash collected on delivery
             orderService.freeDriver(o);
+            finance.settle(o);                  // book the shares into the wallets
         }
         // AUTO dispatch: when the store accepts, the nearest ready driver is assigned (admin can still change it)
         if ((next == StoreOrderStatus.ACCEPTED || next == StoreOrderStatus.PREPARING || next == StoreOrderStatus.READY)

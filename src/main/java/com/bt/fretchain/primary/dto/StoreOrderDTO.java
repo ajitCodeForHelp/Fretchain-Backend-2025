@@ -153,6 +153,9 @@ public class StoreOrderDTO {
         private List<Line> lines = new ArrayList<>();
         private BigDecimal subtotal = BigDecimal.ZERO;
         private BigDecimal deliveryFee = BigDecimal.ZERO;
+        /** VAT percentage and amount (shown as its own line in the bill). */
+        private BigDecimal vatPercent = BigDecimal.ZERO;
+        private BigDecimal vatAmount = BigDecimal.ZERO;
         private BigDecimal discountAmount = BigDecimal.ZERO;
         private BigDecimal totalAmount = BigDecimal.ZERO;
         private BigDecimal minOrderAmount;
@@ -247,6 +250,7 @@ public class StoreOrderDTO {
         private List<Line> lines = new ArrayList<>();
         private BigDecimal subtotal;
         private BigDecimal deliveryFee;
+        private BigDecimal vatAmount;
         private BigDecimal discountAmount;
         private BigDecimal totalAmount;
         private String couponCode;

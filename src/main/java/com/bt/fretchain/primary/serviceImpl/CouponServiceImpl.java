@@ -181,6 +181,8 @@ public class CouponServiceImpl implements CouponService {
     private void ownTo(Coupon entity, ShopMaster shop, RestaurantMaster restaurant) {
         entity.setShop(shop);
         entity.setRestaurant(restaurant);
+        entity.setFundedBy(com.bt.fretchain.primary.pojo.enums.CouponFunding.STORE);   // a store's own coupon is paid by the store
+        entity.setStoreSharePercent(null);
         entity.setAppliesTo(new LinkedHashSet<>(java.util.List.of(shop != null ? DeliveryService.SHOP_DELIVERY : DeliveryService.FOOD_DELIVERY)));
     }
 
@@ -261,6 +263,12 @@ public class CouponServiceImpl implements CouponService {
                 && request.getDiscountValue()
                 .compareTo(BigDecimal.valueOf(100)) > 0) {
 
+            throw new BadRequestException("discount.percentage.invalid");
+        }
+
+        if (request.getStoreSharePercent() != null
+                && (request.getStoreSharePercent().compareTo(BigDecimal.ZERO) < 0
+                || request.getStoreSharePercent().compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new BadRequestException("discount.percentage.invalid");
         }
 

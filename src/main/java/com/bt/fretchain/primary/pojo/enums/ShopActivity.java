@@ -47,6 +47,10 @@ public enum ShopActivity {
     COUPON_EDIT("COUPON", Action.EDIT),
     COUPON_STATUS("COUPON", Action.STATUS),
 
+    // the store's wallet: VIEW = balances and history, ADD = request a withdrawal
+    WALLET_VIEW("WALLET", Action.VIEW),
+    WALLET_ADD("WALLET", Action.ADD),
+
     ROLE_VIEW("ROLE", Action.VIEW),
     ROLE_ADD("ROLE", Action.ADD),
     ROLE_EDIT("ROLE", Action.EDIT),

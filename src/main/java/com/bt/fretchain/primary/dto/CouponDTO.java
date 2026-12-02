@@ -49,6 +49,11 @@ public class CouponDTO {
 
         /** Order types the coupon works for (FREIGHT, SHOP_DELIVERY, FOOD_DELIVERY); empty = all. Ignored for store coupons. */
         private java.util.Set<com.bt.fretchain.primary.pojo.enums.DeliveryService> appliesTo = new java.util.LinkedHashSet<>();
+
+        /** Who pays for the discount: PLATFORM, STORE or SHARED (null = the platform rule in Finance settings). Ignored for store coupons. */
+        private com.bt.fretchain.primary.pojo.enums.CouponFunding fundedBy;
+        /** With SHARED: the percentage the store bears. */
+        private BigDecimal storeSharePercent;
     }
 
     @Getter
@@ -84,6 +89,8 @@ public class CouponDTO {
         private LocalDateTime endDate;
 
         private java.util.Set<com.bt.fretchain.primary.pojo.enums.DeliveryService> appliesTo;
+        private com.bt.fretchain.primary.pojo.enums.CouponFunding fundedBy;
+        private BigDecimal storeSharePercent;
 
         /** SHOP / RESTAURANT when a store owns the coupon, else null (a platform coupon). */
         private String storeType;

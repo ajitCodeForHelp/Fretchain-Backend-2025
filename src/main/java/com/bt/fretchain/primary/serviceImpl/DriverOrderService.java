@@ -29,6 +29,7 @@ public class DriverOrderService {
     private final FreightOrderAddressRepository addressRepo;
     private final OrderNotifier notifier;
     private final ProofService proofService;
+    private final StoreFinanceService finance;
 
     /** Presses the driver's next button. `expectedStep` guards against a double tap / stale screen. */
     @Transactional
@@ -97,6 +98,7 @@ public class DriverOrderService {
                 drivers.save(driver);
                 log(o, "Delivered by " + name, name);
                 notifier.store(o, StoreOrderStatus.DELIVERED, null);
+                finance.settle(o);
             }
         }
         o.setModifiedBy(driver.getRecordId());

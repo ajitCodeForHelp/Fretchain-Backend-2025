@@ -46,6 +46,7 @@ public class StoreOrderService {
     private final RestaurantItemRepository restaurantItemRepository;
     private final CouponRepository couponRepository;
     private final CouponUsageRepository couponUsageRepository;
+    private final StoreFinanceService finance;
 
     /** Time zone used for "open now". Empty = server default. */
     @Value("${marketplace.time-zone:}")
@@ -125,6 +126,8 @@ public class StoreOrderService {
             double km = GeoUtils.round2(GeoUtils.haversineKm(req.getLatitude(), req.getLongitude(),
                     store.lat().doubleValue(), store.lng().doubleValue()));
             q.setDistanceKm(km);
+            // delivery fee: the configured vehicle category's fare for this distance (else the store's flat fee, set above)
+            q.setDeliveryFee(finance.deliveryFee(km, store.fee()));
             q.setEstimatedMinutes(GeoUtils.estimateDeliveryMinutes(store.prepMinutes(), km));
             if (store.radiusKm() != null && km > store.radiusKm().doubleValue()) {
                 q.getIssues().add(new Issue("OUT_OF_AREA", null, null, store.radiusKm()));
@@ -147,7 +150,9 @@ public class StoreOrderService {
             }
         }
         q.setDiscountAmount(discount);
-        q.setTotalAmount(subtotal.add(q.getDeliveryFee()).subtract(discount).max(BigDecimal.ZERO));
+        q.setVatPercent(finance.vatPercent());
+        q.setVatAmount(finance.vat(subtotal, q.getDeliveryFee()));
+        q.setTotalAmount(subtotal.add(q.getDeliveryFee()).add(q.getVatAmount()).subtract(discount).max(BigDecimal.ZERO));
         q.setCanPlace(q.getIssues().isEmpty() && !r.lines.isEmpty());
         return r;
     }
@@ -355,6 +360,7 @@ public class StoreOrderService {
         o.setEstimatedMinutes(r.quote.getEstimatedMinutes());
         o.setSubtotal(r.quote.getSubtotal());
         o.setDeliveryFee(r.quote.getDeliveryFee());
+        o.setVatAmount(r.quote.getVatAmount());
         o.setDiscountAmount(r.quote.getDiscountAmount());
         o.setTotalAmount(r.quote.getTotalAmount());
         o.setCouponCode(r.quote.getCouponCode());
@@ -390,6 +396,7 @@ public class StoreOrderService {
         o.setOrderNumber((req.getStoreType() == StoreType.SHOP ? "SHP" : "FOD")
                 + LocalDate.now().toString().replace("-", "") + String.format("%05d", o.getRecordId()));
         orderRepository.save(o);
+        finance.snapshot(o, r.coupon);     // freeze the money and the commission rules of this order
 
         if (r.coupon != null) {
             r.coupon.setUsedCount((r.coupon.getUsedCount() == null ? 0 : r.coupon.getUsedCount()) + 1);
@@ -546,6 +553,7 @@ public class StoreOrderService {
         }
         d.setSubtotal(o.getSubtotal());
         d.setDeliveryFee(o.getDeliveryFee());
+        d.setVatAmount(o.getVatAmount());
         d.setDiscountAmount(o.getDiscountAmount());
         d.setTotalAmount(o.getTotalAmount());
         d.setCouponCode(o.getCouponCode());

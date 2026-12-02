@@ -84,6 +84,10 @@ public class StoreOrder extends BaseEntity {
     @Column(name = "delivery_fee", precision = 12, scale = 2)
     private BigDecimal deliveryFee = BigDecimal.ZERO;
 
+    /** VAT on the delivery fee (and on the items when the admin chose so). */
+    @Column(name = "vat_amount", precision = 12, scale = 2)
+    private BigDecimal vatAmount = BigDecimal.ZERO;
+
     @Column(name = "discount_amount", precision = 12, scale = 2)
     private BigDecimal discountAmount = BigDecimal.ZERO;
 

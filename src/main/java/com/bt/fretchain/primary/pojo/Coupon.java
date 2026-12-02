@@ -79,6 +79,15 @@ public class Coupon extends BaseEntity {
     @JoinColumn(name = "restaurant_id")
     private RestaurantMaster restaurant;
 
+    /** Who pays for the discount. Null = the platform rule (Finance settings); a store's own coupon is always paid by the store. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "funded_by", length = 15)
+    private com.bt.fretchain.primary.pojo.enums.CouponFunding fundedBy;
+
+    /** With SHARED: the percentage of the discount the store bears. Null = the platform rule. */
+    @Column(name = "store_share_percent", precision = 5, scale = 2)
+    private BigDecimal storeSharePercent;
+
     public boolean ownedByStore() {
         return shop != null || restaurant != null;
     }
