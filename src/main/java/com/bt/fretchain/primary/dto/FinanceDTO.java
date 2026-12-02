@@ -197,4 +197,29 @@ public class FinanceDTO {
         private BigDecimal minTopup;
         private BigDecimal maxTopup;
     }
+
+    @Getter
+    @Setter
+    public static class PaymentListRequest extends BasePageRequest {
+        private com.bt.fretchain.primary.pojo.enums.PaymentStatus status;
+    }
+
+    /** A payment attempt as the admin sees it (full number, customer, provider status). */
+    @Getter
+    @Setter
+    public static class AdminPaymentView {
+        private String reference;
+        private String provider;
+        private String customerName;
+        private String customerMobile;
+        private String msisdn;
+        private BigDecimal amount;
+        private com.bt.fretchain.primary.pojo.enums.PaymentStatus status;
+        private String providerStatus;
+        private String payToken;
+        private String message;
+        private boolean credited;
+        private LocalDateTime createdAt;
+        private LocalDateTime completedAt;
+    }
 }

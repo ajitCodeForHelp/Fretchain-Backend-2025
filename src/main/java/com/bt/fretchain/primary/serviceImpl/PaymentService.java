@@ -209,6 +209,51 @@ public class PaymentService {
         log.info("Top-up {} credited: {}", t.getReference(), t.getAmount());
     }
 
+    // ---------------------------------------------------------------- admin
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public com.bt.fretchain.bean.DataTableResponsePacket<FinanceDTO.AdminPaymentView> adminList(FinanceDTO.PaymentListRequest req) {
+        org.springframework.data.jpa.domain.Specification<PaymentTransaction> spec = (root, q, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> p = new java.util.ArrayList<>();
+            if (req.getStatus() != null) p.add(cb.equal(root.get("status"), req.getStatus()));
+            if (req.getSearch() != null && !req.getSearch().isBlank()) {
+                String like = "%" + req.getSearch().trim().toLowerCase() + "%";
+                p.add(cb.or(cb.like(cb.lower(root.get("reference")), like), cb.like(root.get("msisdn"), like),
+                        cb.like(cb.lower(root.get("customer").get("fullName")), like)));
+            }
+            return cb.and(p.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+        return com.bt.fretchain.utils.PaginationUtils.createResponse(payments.findAll(spec,
+                org.springframework.data.domain.PageRequest.of(req.getPageNumber(), req.getPageSize(),
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "recordId")))
+                .map(t -> {
+                    FinanceDTO.AdminPaymentView v = new FinanceDTO.AdminPaymentView();
+                    v.setReference(t.getReference());
+                    v.setProvider(t.getProvider());
+                    v.setCustomerName(t.getCustomer().getFullName());
+                    v.setCustomerMobile(t.getCustomer().getMobile());
+                    v.setMsisdn(t.getMsisdn());
+                    v.setAmount(t.getAmount());
+                    v.setStatus(t.getStatus());
+                    v.setProviderStatus(t.getProviderStatus());
+                    v.setPayToken(t.getPayToken());
+                    v.setMessage(t.getMessage());
+                    v.setCredited(Boolean.TRUE.equals(t.getCredited()));
+                    v.setCreatedAt(t.getCreatedAt());
+                    v.setCompletedAt(t.getCompletedAt());
+                    return v;
+                }));
+    }
+
+    /** Admin: ask Orange again about one payment (for a customer who says they paid). Credits at most once, as always. */
+    public FinanceDTO.AdminPaymentView adminRecheck(String reference) {
+        PaymentTransaction t = payments.findByReference(reference).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
+        reconcile(t);
+        FinanceDTO.PaymentListRequest r = new FinanceDTO.PaymentListRequest();
+        r.setSearch(reference);
+        return adminList(r).getData().get(0);
+    }
+
     // ---------------------------------------------------------------- background + callback
 
     /** Checks every open payment (and recently expired ones, in case the customer paid late). */

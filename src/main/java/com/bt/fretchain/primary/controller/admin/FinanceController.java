@@ -27,6 +27,7 @@ public class FinanceController extends _BaseController {
     private final WalletService wallets;
     private final WithdrawalService withdrawals;
     private final FinanceReportService report;
+    private final com.bt.fretchain.primary.serviceImpl.PaymentService payments;
 
     // ---- rules
     @GetMapping("/admin/api/settings/finance")
@@ -70,6 +71,17 @@ public class FinanceController extends _BaseController {
         wallets.post(w, type, request.isCredit(), WalletBalanceType.AVAILABLE, request.getAmount(), type.name(), WalletService.OrderRef.NONE,
                 note, null, null, null, admin.getFullName(), true);
         return ok(wallets.view(w), "record.updated");
+    }
+
+    // ---- customer top-ups (Orange Money)
+    @PostMapping("/admin/api/wallet/payments/list")
+    public ResponseEntity<ResponseData> paymentList(@RequestBody FinanceDTO.PaymentListRequest request) {
+        return ok(payments.adminList(request), "record.list.fetched");
+    }
+
+    @PostMapping("/admin/api/wallet/payments/{reference}/recheck")
+    public ResponseEntity<ResponseData> paymentRecheck(@PathVariable String reference) {
+        return ok(payments.adminRecheck(reference), "record.updated");
     }
 
     // ---- withdrawals
