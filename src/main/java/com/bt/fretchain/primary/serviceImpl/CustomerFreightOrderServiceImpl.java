@@ -382,6 +382,16 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         response.setOrderNumber(order.getOrderNumber());
         response.setOrderType(order.getOrderType());
         response.setOrderStatus(order.getOrderStatus());
+        try {
+            if (order.getPricingOptions() != null && !order.getPricingOptions().isBlank()) {
+                response.setPricingOptions(jsonMapper.readValue(order.getPricingOptions(), CustomerFreightOrderDTO.PricingOptions.class));
+            }
+        } catch (Exception ignored) {
+            // an unreadable saved choice is treated as "no extras"
+        }
+        response.setPaymentMethod(order.getPaymentMethod());
+        response.setWalletPaid(order.getWalletPaid() == null ? java.math.BigDecimal.ZERO : order.getWalletPaid());
+        response.setPayOnDelivery(order.getTotalAmount() == null ? java.math.BigDecimal.ZERO : order.getTotalAmount().subtract(response.getWalletPaid()).max(java.math.BigDecimal.ZERO));
         response.setPickupType(order.getPickupType());
         response.setPickupDateTime(order.getPickupDateTime());
         response.setDistanceKm(order.getDistanceKm());
@@ -842,6 +852,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setSubTotal(pricing.getSubTotal());
                     dto.setTotalAmount(pricing.getTotalAmount());
                     dto.setLines(pricingService.lines(order));
+                    dto.setInsuranceRequired(order.getCategory() != null && Boolean.TRUE.equals(order.getCategory().getInsuranceRequired()));
+                    dto.setWaiting(pricingService.waitingInfo(pricingService.rules()));
+                    dto.setVatPercent(systemPricingRepository.findTopByOrderByRecordIdAsc().map(SystemPricing::getTaxPercentage).orElse(java.math.BigDecimal.ZERO));
 
                     response.setPricing(dto);
                 });

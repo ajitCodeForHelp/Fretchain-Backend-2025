@@ -369,6 +369,13 @@ public class CustomerFreightOrderDTO {
         private FreightOrderType orderType;
         private OrderStatus orderStatus;
 
+        private com.bt.fretchain.primary.pojo.enums.StorePaymentMethod paymentMethod;
+        private BigDecimal walletPaid;
+        private BigDecimal payOnDelivery;
+
+        /** The extras the customer picked (helpers, insurance, hours...), so the screen can show and change them. */
+        private PricingOptions pricingOptions;
+
         private PickupType pickupType;
         private LocalDateTime pickupDateTime;
 

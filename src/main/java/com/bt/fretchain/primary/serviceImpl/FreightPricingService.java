@@ -123,14 +123,19 @@ public class FreightPricingService {
         out.setHandlingCharges(sum(res, "EXTENDED_HANDLING", "FORKLIFT", "CRANE", "TROLLEY", "DANGEROUS_GOODS", "TEMPERATURE", "NIGHT", "EMERGENCY"));
         out.setExtraKmFare(sum(res, "TRANSPORT", "TRUCK_TRIPS").subtract(out.getBaseCharges()).subtract(out.getBaseFare()).max(BigDecimal.ZERO));
 
+        out.setWaiting(waitingInfo(rules));
+        return out;
+    }
+
+    /** The waiting-time rules, announced to the customer before and after he confirms. */
+    public CustomerFreightOrderDTO.WaitingInfo waitingInfo(FreightPricingSetting rules) {
         CustomerFreightOrderDTO.WaitingInfo w = new CustomerFreightOrderDTO.WaitingInfo();
         w.setPickupFreeMinutes(rules.getPickupFreeMinutes());
         w.setPickupPerMinute(rules.getPickupWaitingPerMinute());
         w.setDeliveryFreeMinutes(rules.getDeliveryFreeMinutes());
         w.setDeliveryPerMinute(rules.getDeliveryWaitingPerMinute());
         w.setMaxMinutes(rules.getWaitingMaxMinutes());
-        out.setWaiting(w);
-        return out;
+        return w;
     }
 
     /** Replaces the estimate lines of an order (lines added after placement, like waiting time, are kept). */
