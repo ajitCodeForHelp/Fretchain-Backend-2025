@@ -262,17 +262,17 @@ public class StoreOrderService {
         if (c.getMinimumOrderAmount() != null && subtotal.compareTo(c.getMinimumOrderAmount()) < 0) {
             return new Object[]{new Issue("COUPON_MIN_ORDER", null, null, c.getMinimumOrderAmount())};
         }
-        if (c.getUsageLimit() != null && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit()) {
+        if (c.getUsageLimit() != null && c.getUsageLimit() > 0 && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit()) {
             return new Object[]{new Issue("COUPON_USED_UP", null, null, null)};
         }
-        if (c.getPerCustomerLimit() != null && couponUsageRepository
+        if (c.getPerCustomerLimit() != null && c.getPerCustomerLimit() > 0 && couponUsageRepository
                 .countByCoupon_RecordIdAndCustomer_RecordIdAndDeletedFalse(c.getRecordId(), customer.getRecordId()) >= c.getPerCustomerLimit()) {
             return new Object[]{new Issue("COUPON_LIMIT_REACHED", null, null, null)};
         }
         BigDecimal discount;
         if (c.getDiscountType() == CouponDiscountType.PERCENTAGE) {
             discount = subtotal.multiply(c.getDiscountValue()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-            if (c.getMaxDiscountAmount() != null) {
+            if (c.getMaxDiscountAmount() != null && c.getMaxDiscountAmount().signum() > 0) {
                 discount = discount.min(c.getMaxDiscountAmount());
             }
         } else {
@@ -316,7 +316,7 @@ public class StoreOrderService {
             if (c.isDeleted() || !c.isActive()
                     || (c.getStartDate() != null && c.getStartDate().isAfter(now))
                     || (c.getEndDate() != null && c.getEndDate().isBefore(now))
-                    || (c.getUsageLimit() != null && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit())) {
+                    || (c.getUsageLimit() != null && c.getUsageLimit() > 0 && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit())) {
                 continue;
             }
             if (!anyStore && !couponFits(c, sid, rid)) {
@@ -325,7 +325,7 @@ public class StoreOrderService {
             if (anyStore && c.ownedByStore()) {
                 continue;   // a store's coupon is shown only inside that store
             }
-            if (c.getPerCustomerLimit() != null && couponUsageRepository
+            if (c.getPerCustomerLimit() != null && c.getPerCustomerLimit() > 0 && couponUsageRepository
                     .countByCoupon_RecordIdAndCustomer_RecordIdAndDeletedFalse(c.getRecordId(), customer.getRecordId()) >= c.getPerCustomerLimit()) {
                 continue;
             }

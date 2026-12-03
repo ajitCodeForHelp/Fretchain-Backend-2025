@@ -244,6 +244,11 @@ public class CouponServiceImpl implements CouponService {
     private void validateCoupon(
             CouponDTO.SaveOrUpdate request
     ) {
+        // an empty limit arrives as 0 from some screens: 0 means "no limit" (never "used up" / "capped at nothing")
+        if (request.getUsageLimit() != null && request.getUsageLimit() <= 0) request.setUsageLimit(null);
+        if (request.getPerCustomerLimit() != null && request.getPerCustomerLimit() <= 0) request.setPerCustomerLimit(null);
+        if (request.getMaxDiscountAmount() != null && request.getMaxDiscountAmount().signum() <= 0) request.setMaxDiscountAmount(null);
+        if (request.getMinimumOrderAmount() != null && request.getMinimumOrderAmount().signum() <= 0) request.setMinimumOrderAmount(null);
         if (request.getStartDate() != null
                 && request.getEndDate() != null
                 && request.getStartDate().isAfter(request.getEndDate())) {

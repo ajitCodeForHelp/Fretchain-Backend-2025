@@ -48,15 +48,15 @@ public class FreightCouponService {
         if (c.getStartDate() != null && c.getStartDate().isAfter(now)) return bad("NOT_STARTED");
         if (c.getEndDate() != null && c.getEndDate().isBefore(now)) return bad("EXPIRED");
         if (c.getMinimumOrderAmount() != null && base.compareTo(c.getMinimumOrderAmount()) < 0) return bad("MIN_ORDER");
-        if (c.getUsageLimit() != null && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit()) return bad("USED_UP");
-        if (c.getPerCustomerLimit() != null
+        if (c.getUsageLimit() != null && c.getUsageLimit() > 0 && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit()) return bad("USED_UP");
+        if (c.getPerCustomerLimit() != null && c.getPerCustomerLimit() > 0
                 && usageRepository.countByCoupon_RecordIdAndCustomer_RecordIdAndDeletedFalse(c.getRecordId(), customer.getRecordId()) >= c.getPerCustomerLimit()) {
             return bad("LIMIT_REACHED");
         }
         BigDecimal discount;
         if (c.getDiscountType() == CouponDiscountType.PERCENTAGE) {
             discount = base.multiply(c.getDiscountValue()).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-            if (c.getMaxDiscountAmount() != null) discount = discount.min(c.getMaxDiscountAmount());
+            if (c.getMaxDiscountAmount() != null && c.getMaxDiscountAmount().signum() > 0) discount = discount.min(c.getMaxDiscountAmount());
         } else {
             discount = c.getDiscountValue();
         }
@@ -77,10 +77,10 @@ public class FreightCouponService {
             if (c.isDeleted() || !c.isActive() || c.ownedByStore() || !c.appliesTo(DeliveryService.FREIGHT)
                     || (c.getStartDate() != null && c.getStartDate().isAfter(now))
                     || (c.getEndDate() != null && c.getEndDate().isBefore(now))
-                    || (c.getUsageLimit() != null && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit())) {
+                    || (c.getUsageLimit() != null && c.getUsageLimit() > 0 && c.getUsedCount() != null && c.getUsedCount() >= c.getUsageLimit())) {
                 continue;
             }
-            if (c.getPerCustomerLimit() != null
+            if (c.getPerCustomerLimit() != null && c.getPerCustomerLimit() > 0
                     && usageRepository.countByCoupon_RecordIdAndCustomer_RecordIdAndDeletedFalse(c.getRecordId(), customer.getRecordId()) >= c.getPerCustomerLimit()) {
                 continue;
             }
