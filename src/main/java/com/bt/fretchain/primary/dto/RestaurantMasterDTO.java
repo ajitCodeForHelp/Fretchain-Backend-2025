@@ -71,6 +71,8 @@ public class RestaurantMasterDTO {
         private LocalTime closingTime;
         private Boolean acceptingOrders;
         private Boolean autoAcceptOrders;
+        /** true: a driver is offered automatically when the store accepts; false: staff pick one. */
+        private Boolean autoAssignDrivers;
 
         @Min(0)
         private Integer avgPreparationMinutes;
@@ -140,6 +142,8 @@ public class RestaurantMasterDTO {
         private LocalTime closingTime;
         private Boolean acceptingOrders;
         private Boolean autoAcceptOrders;
+        /** true: a driver is offered automatically when the store accepts; false: staff pick one. */
+        private Boolean autoAssignDrivers;
         private Integer avgPreparationMinutes;
         private BigDecimal minOrderAmount;
         private BigDecimal deliveryFee;

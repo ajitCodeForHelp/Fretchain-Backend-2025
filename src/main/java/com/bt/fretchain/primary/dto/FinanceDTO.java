@@ -26,6 +26,8 @@ public class FinanceDTO {
         private CouponFunding couponFundedBy;
         private BigDecimal couponStoreSharePercent;
         private Boolean vatOnItems;
+        /** VAT on every order (shop, food, freight). Stored with the platform pricing. */
+        private BigDecimal vatPercent;
         /** key = vehicle category uuid used to price shop / food deliveries (blank = each store's flat fee). */
         private String storeDeliveryCategoryUuid;
         private String storeDeliveryCategoryName;
@@ -227,6 +229,8 @@ public class FinanceDTO {
     @Getter
     @Setter
     public static class FreightRates {
+        /** Insurance premium as a percentage of the declared cargo value. */
+        private BigDecimal insurancePercentage;
         private BigDecimal insuranceMinCharge;
         private BigDecimal helperFee;
         private BigDecimal loadingUnloadingFee;

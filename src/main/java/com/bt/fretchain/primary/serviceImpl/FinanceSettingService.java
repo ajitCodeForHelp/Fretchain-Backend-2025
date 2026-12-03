@@ -73,6 +73,13 @@ public class FinanceSettingService {
             }
         }
         if (s.getRecordId() == null) s.setCreatedBy(actor.getRecordId());
+        if (r.getVatPercent() != null) {
+            if (r.getVatPercent().signum() < 0 || r.getVatPercent().compareTo(BigDecimal.valueOf(100)) > 0) throw new BadRequestException("discount.percentage.invalid");
+            SystemPricing sp = pricingRepository.findTopByOrderByRecordIdAsc().orElseGet(SystemPricing::new);
+            sp.setTaxPercentage(r.getVatPercent());
+            sp.setModifiedBy(actor.getRecordId());
+            pricingRepository.save(sp);
+        }
         s.setModifiedBy(actor.getRecordId());
         return toDto(repository.save(s));
     }
@@ -94,6 +101,7 @@ public class FinanceSettingService {
         d.setCouponFundedBy(s.getCouponFundedBy());
         d.setCouponStoreSharePercent(s.getCouponStoreSharePercent());
         d.setVatOnItems(s.getVatOnItems());
+        d.setVatPercent(vatPercent());
         if (s.getStoreDeliveryCategory() != null) {
             d.setStoreDeliveryCategoryUuid(s.getStoreDeliveryCategory().getUuid());
             d.setStoreDeliveryCategoryName(s.getStoreDeliveryCategory().getNameEn());

@@ -114,6 +114,10 @@ public class RestaurantMaster extends BaseEntity {
     @Column(name = "auto_accept_orders")
     private Boolean autoAcceptOrders = false;
 
+    /** true: a delivery driver is offered automatically once the store accepts; false: staff assign one by hand. */
+    @Column(name = "auto_assign_drivers")
+    private Boolean autoAssignDrivers = false;
+
     /** Average order preparation / packing time in minutes. */
     @Column(name = "avg_preparation_minutes")
     private Integer avgPreparationMinutes;

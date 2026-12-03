@@ -16,7 +16,7 @@ public class DispatchDTO {
     @Getter
     @Setter
     public static class Settings {
-        @NotNull
+        /** No longer used: each shop / restaurant has its own automatic-assignment switch. Ignored when sent. */
         private AssignmentMode mode;
 
         @NotNull

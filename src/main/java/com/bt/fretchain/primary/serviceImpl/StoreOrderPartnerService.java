@@ -405,9 +405,20 @@ public class StoreOrderPartnerService {
         }
         // AUTO dispatch: when the store accepts, the nearest ready driver is assigned (admin can still change it)
         if ((next == StoreOrderStatus.ACCEPTED || next == StoreOrderStatus.PREPARING || next == StoreOrderStatus.READY)
-                && o.getDriver() == null && dispatch.settings().getMode() == AssignmentMode.AUTO) {
+                && o.getDriver() == null && autoAssign(o)) {
             offers.dispatchNext(o);   // no-op while an offer is open; retries at each step if nobody was available
         }
+    }
+
+    /**
+     * Each shop / restaurant decides (in its master record) whether drivers are offered automatically.
+     * A store saved before that switch existed has no value yet and keeps following the old platform-wide setting.
+     */
+    private boolean autoAssign(StoreOrder o) {
+        Boolean own = o.getStoreType() == StoreType.SHOP
+                ? (o.getShop() == null ? null : o.getShop().getAutoAssignDrivers())
+                : (o.getRestaurant() == null ? null : o.getRestaurant().getAutoAssignDrivers());
+        return own != null ? own : dispatch.settings().getMode() == AssignmentMode.AUTO;
     }
 
     private StoreOrder find(StoreType type, Long storeId, String uuid) {

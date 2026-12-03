@@ -40,16 +40,13 @@ public class FreightPricingService {
     private final CategoryRepository categoryRepository;
     private final FreightOrderChargeRepository chargeRepository;
 
-    /** The admin's rates; a rate left empty falls back to the older Settings > Pricing value where there was one. */
+    /** The admin's rates (Finance > Freight pricing). A rate left empty is not charged. */
     @Transactional(readOnly = true)
     public FreightPricingSetting rules() {
         FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
         SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing());
         FreightPricingSetting merged = new FreightPricingSetting();
         copy(r, merged);
-        if (merged.getHelperFee() == null) merged.setHelperFee(sp.getHelperCharge());
-        if (merged.getPickupWaitingPerMinute() == null) merged.setPickupWaitingPerMinute(sp.getWaitingChargePerMinute());
-        if (merged.getDeliveryWaitingPerMinute() == null) merged.setDeliveryWaitingPerMinute(sp.getWaitingChargePerMinute());
         return merged;
     }
 
@@ -181,6 +178,7 @@ public class FreightPricingService {
     public com.bt.fretchain.primary.dto.FinanceDTO.FreightRates getRates() {
         FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
         com.bt.fretchain.primary.dto.FinanceDTO.FreightRates d = new com.bt.fretchain.primary.dto.FinanceDTO.FreightRates();
+        d.setInsurancePercentage(systemPricingRepository.findTopByOrderByRecordIdAsc().map(SystemPricing::getInsurancePercentage).orElse(null));
         d.setInsuranceMinCharge(r.getInsuranceMinCharge()); d.setHelperFee(r.getHelperFee()); d.setLoadingUnloadingFee(r.getLoadingUnloadingFee());
         d.setLabourPerWorkerFee(r.getLabourPerWorkerFee()); d.setLabourHourlyRate(r.getLabourHourlyRate());
         d.setForkliftFee(r.getForkliftFee()); d.setForkliftUnit(r.getForkliftUnit()); d.setCraneFee(r.getCraneFee()); d.setCraneUnit(r.getCraneUnit());
@@ -211,6 +209,11 @@ public class FreightPricingService {
         for (Integer m : new Integer[]{d.getPickupFreeMinutes(), d.getDeliveryFreeMinutes(), d.getWaitingMaxMinutes()}) {
             if (m != null && m < 0) throw new BadRequestException("finance.amount.invalid");
         }
+        if (d.getInsurancePercentage() != null && (d.getInsurancePercentage().signum() < 0 || d.getInsurancePercentage().compareTo(BigDecimal.valueOf(100)) > 0)) throw new BadRequestException("discount.percentage.invalid");
+        SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElseGet(SystemPricing::new);
+        sp.setInsurancePercentage(d.getInsurancePercentage() == null ? BigDecimal.ZERO : d.getInsurancePercentage());
+        sp.setModifiedBy(actor.getRecordId());
+        systemPricingRepository.save(sp);
         r.setInsuranceMinCharge(d.getInsuranceMinCharge()); r.setHelperFee(d.getHelperFee()); r.setLoadingUnloadingFee(d.getLoadingUnloadingFee());
         r.setLabourPerWorkerFee(d.getLabourPerWorkerFee()); r.setLabourHourlyRate(d.getLabourHourlyRate());
         r.setForkliftFee(d.getForkliftFee()); r.setForkliftUnit(d.getForkliftUnit() == null ? com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_INTERVENTION : d.getForkliftUnit());

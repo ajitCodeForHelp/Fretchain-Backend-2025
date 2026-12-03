@@ -62,7 +62,7 @@ public class DispatchService {
     @Transactional
     public DispatchDTO.Settings updateSettings(DispatchDTO.Settings req, SystemUser actor) {
         PlatformSetting s = settingRepository.findTopByOrderByRecordIdAsc().orElse(new PlatformSetting());
-        s.setStoreAssignmentMode(req.getMode());
+        if (req.getMode() != null) s.setStoreAssignmentMode(req.getMode());
         s.setStoreAssignmentRadiusKm(req.getRadiusKm());
         if (req.getFreightMode() != null) s.setFreightAssignmentMode(req.getFreightMode());
         if (req.getFreightRadiusKm() != null) s.setFreightAssignmentRadiusKm(req.getFreightRadiusKm());
