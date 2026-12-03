@@ -36,6 +36,13 @@ public class FreightOrder extends BaseEntity {
     @Column(name = "pickup_date_time")
     private LocalDateTime pickupDateTime;
 
+    /** The coupon the customer applied, and how much it takes off the price. */
+    @Column(name = "coupon_code", length = 60)
+    private String couponCode;
+
+    @Column(name = "discount_amount", precision = 14, scale = 2)
+    private java.math.BigDecimal discountAmount = java.math.BigDecimal.ZERO;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "customer_id")
     private SystemUser customer;

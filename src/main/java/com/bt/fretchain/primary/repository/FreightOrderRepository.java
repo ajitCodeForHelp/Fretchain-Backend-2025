@@ -21,6 +21,18 @@ public interface FreightOrderRepository extends JpaRepository<FreightOrder, Long
             SystemUser customer
     );
 
+    /** Scheduled jobs still waiting for a driver whose pickup time is near (offered by the scheduler in AUTO mode). */
+    @Query("""
+            SELECT f
+            FROM FreightOrder f
+            WHERE f.deleted = false
+            AND f.driver IS NULL
+            AND f.pickupType = com.bt.fretchain.primary.pojo.enums.PickupType.SCHEDULED
+            AND f.orderStatus IN (com.bt.fretchain.primary.pojo.enums.OrderStatus.PLACED, com.bt.fretchain.primary.pojo.enums.OrderStatus.DRIVER_REQUESTED)
+            AND f.pickupDateTime <= :limit
+            """)
+    List<FreightOrder> findScheduledDue(java.time.LocalDateTime limit);
+
     @Query("""
             SELECT f
             FROM FreightOrder f

@@ -43,6 +43,7 @@ public class FreightFinanceService {
     private final FinanceSettingService settings;
     private final WalletService wallets;
     private final PaymentMethodService paymentMethods;
+    private final FreightCouponService coupons;
 
     /** What waiting cost at each place, from the measured times. */
     public record Waiting(int pickupMinutes, BigDecimal pickupCharge, int deliveryMinutes, BigDecimal deliveryCharge, BigDecimal vat) {
@@ -82,6 +83,7 @@ public class FreightFinanceService {
     /** The wallet part goes back when the order is cancelled (once: the refund has its own idempotency key). */
     @Transactional
     public void refundWallet(FreightOrder o) {
+        coupons.release(o);   // a cancelled order gives its coupon back
         if (o.getWalletPaid() == null || o.getWalletPaid().signum() <= 0 || o.getCustomer() == null) return;
         SystemUser c = o.getCustomer();
         Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
@@ -168,12 +170,14 @@ public class FreightFinanceService {
         List<FreightOrderCharge> lines = charges.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(o.getRecordId());
         BigDecimal commissionable = BigDecimal.ZERO;
         BigDecimal insurance = BigDecimal.ZERO;
+        BigDecimal discount = BigDecimal.ZERO;
         for (FreightOrderCharge c : lines) {
             if ("INSURANCE".equals(c.getCode())) insurance = insurance.add(c.getAmount());
+            else if ("COUPON".equals(c.getCode())) discount = discount.add(c.getAmount().negate());
             else if (Boolean.TRUE.equals(c.getTaxable())) commissionable = commissionable.add(c.getAmount());
         }
         // VAT is what the customer was billed (order total minus the lines), so the books always match the bill
-        BigDecimal vat = o.getTotalAmount().subtract(commissionable).subtract(insurance).max(BigDecimal.ZERO);
+        BigDecimal vat = o.getTotalAmount().subtract(commissionable).subtract(insurance).add(discount).max(BigDecimal.ZERO);
         Driver driver = o.getDriver();
         BigDecimal pct = nz(f.getFreightCommissionPercent());
         Wallet providerWallet;
@@ -192,7 +196,7 @@ public class FreightFinanceService {
             providerWallet = wallets.wallet(WalletOwnerType.VENDOR, v.getRecordId(), v.getUuid(), v.getFullName());
         }
         FinanceCalculator.DeliverySplit split = FinanceCalculator.deliverySplit(commissionable, pct);
-        BigDecimal grand = commissionable.add(insurance).add(vat);
+        BigDecimal grand = o.getTotalAmount();   // what the customer was billed (after the coupon)
 
         String key = "settle:FREIGHT:" + o.getUuid();
         WalletService.OrderRef ref = new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber());
@@ -200,6 +204,11 @@ public class FreightFinanceService {
         wallets.earn(providerWallet, split.earning(), WalletTxnType.EARNING, "FREIGHT_" + provider.name(), ref,
                 "Freight " + o.getOrderNumber() + " (Fretchain commission " + pct.stripTrailingZeros().toPlainString() + "%)", key + ":earning", hold);
         wallets.earn(wallets.platform(), split.commission(), WalletTxnType.COMMISSION, "FREIGHT_COMMISSION", ref, "Freight commission " + o.getOrderNumber(), key + ":commission", 0);
+        if (discount.signum() > 0) {
+            // the coupon is Fretchain's cost: the driver / fleet owner is paid as if there were no coupon
+            wallets.post(wallets.platform(), WalletTxnType.COUPON_COST, false, WalletBalanceType.AVAILABLE, discount, "COUPON_COST", ref,
+                    "Coupon paid by Fretchain " + o.getOrderNumber(), key + ":coupon", null, null, "System", true);
+        }
         wallets.earn(wallets.tax(), vat, WalletTxnType.VAT, "VAT", ref, "VAT " + o.getOrderNumber(), key + ":vat", 0);
         Wallet ins = wallets.wallet(WalletOwnerType.PLATFORM_INSURANCE, 0L, null, "Insurance premiums");
         wallets.earn(ins, insurance, WalletTxnType.EARNING, "INSURANCE_PREMIUM", ref, "Insurance premium " + o.getOrderNumber(), key + ":insurance", 0);
@@ -215,6 +224,8 @@ public class FreightFinanceService {
         f.setItemTotal(BigDecimal.ZERO);
         f.setDeliveryFee(commissionable);
         f.setVatAmount(vat);
+        f.setCouponDiscount(discount);
+        f.setCouponPlatformBorne(discount);
         f.setGrandTotal(grand);
         f.setDeliveryProvider(provider);
         f.setDeliveryCommissionPercent(pct);

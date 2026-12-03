@@ -92,4 +92,8 @@ public class PlatformSetting extends BaseEntity {
     /** How many nearest drivers get a freight offer at the same time. */
     @Column(name = "freight_wave_size")
     private Integer freightWaveSize;
+
+    /** A scheduled freight job is offered to drivers (AUTO) this many minutes before its pickup time. */
+    @Column(name = "freight_schedule_lead_minutes")
+    private Integer freightScheduleLeadMinutes;
 }

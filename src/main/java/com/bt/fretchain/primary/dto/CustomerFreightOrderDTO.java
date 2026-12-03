@@ -161,6 +161,11 @@ public class CustomerFreightOrderDTO {
         private BigDecimal subTotal;
 
         private BigDecimal totalAmount;
+
+        /** The coupon applied and the amount it takes off (a negative COUPON line is in the lines). */
+        private String couponCode;
+
+        private BigDecimal discountAmount;
     }
 
     @Getter
@@ -214,6 +219,9 @@ public class CustomerFreightOrderDTO {
         private PickupType pickupType;
 
         private LocalDateTime pickupDateTime;
+
+        /** Coupon to apply (blank = remove the coupon, missing = leave it as it is). */
+        private String couponCode;
 
         private Double distanceKm;
 
@@ -329,6 +337,9 @@ public class CustomerFreightOrderDTO {
 
         private Boolean insuranceRequired = false;
 
+        /** Declared value of the cargo (needed when insurance is chosen). */
+        private BigDecimal cargoValue;
+
         private Boolean forkliftNeeded = false;
 
         private Boolean craneNeeded = false;
@@ -369,6 +380,8 @@ public class CustomerFreightOrderDTO {
         private FreightOrderType orderType;
         private OrderStatus orderStatus;
 
+        private String couponCode;
+        private BigDecimal discountAmount;
         private com.bt.fretchain.primary.pojo.enums.StorePaymentMethod paymentMethod;
         private BigDecimal walletPaid;
         private BigDecimal payOnDelivery;

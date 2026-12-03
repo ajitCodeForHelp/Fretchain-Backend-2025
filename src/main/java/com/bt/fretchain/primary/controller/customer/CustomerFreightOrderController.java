@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class CustomerFreightOrderController extends _BaseController {
 
+    private final com.bt.fretchain.primary.serviceImpl.FreightCouponService couponService;
     private final CustomerFreightOrderService customerFreightOrderService;
 
     private final com.bt.fretchain.primary.serviceImpl.CustomerFreightTrackService trackService;
@@ -78,6 +79,13 @@ public class CustomerFreightOrderController extends _BaseController {
                         .data(customerFreightOrderService.orderDetail(orderUuid, user))
                         .build()
         );
+    }
+
+    /** Coupons the customer can apply to a freight order. */
+    @GetMapping("/coupons")
+    public ResponseEntity<ResponseData> coupons() {
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("record.fetched")
+                .data(couponService.available(getLoggedInUser())).build());
     }
 
     @PostMapping("/{orderUuid}/place-order")

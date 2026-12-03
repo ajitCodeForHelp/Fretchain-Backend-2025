@@ -56,6 +56,7 @@ public class DispatchService {
         d.setStoreOfferSeconds(s.getStoreOfferSeconds() == null ? 30 : s.getStoreOfferSeconds());
         d.setFreightOfferSeconds(s.getFreightOfferSeconds() == null ? 120 : s.getFreightOfferSeconds());
         d.setFreightWaveSize(s.getFreightWaveSize() == null ? 3 : s.getFreightWaveSize());
+        d.setFreightScheduleLeadMinutes(s.getFreightScheduleLeadMinutes() == null ? 60 : s.getFreightScheduleLeadMinutes());
         return d;
     }
 
@@ -69,6 +70,7 @@ public class DispatchService {
         if (req.getStoreOfferSeconds() != null) s.setStoreOfferSeconds(req.getStoreOfferSeconds());
         if (req.getFreightOfferSeconds() != null) s.setFreightOfferSeconds(req.getFreightOfferSeconds());
         if (req.getFreightWaveSize() != null) s.setFreightWaveSize(req.getFreightWaveSize());
+        if (req.getFreightScheduleLeadMinutes() != null) s.setFreightScheduleLeadMinutes(req.getFreightScheduleLeadMinutes());
         s.setModifiedBy(actor.getRecordId());
         settingRepository.save(s);
         return settings();

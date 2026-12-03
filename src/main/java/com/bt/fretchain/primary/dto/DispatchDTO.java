@@ -45,6 +45,11 @@ public class DispatchDTO {
         @jakarta.validation.constraints.Min(1)
         @jakarta.validation.constraints.Max(10)
         private Integer freightWaveSize;
+
+        /** Minutes before the pickup time at which a scheduled freight job is offered to drivers (AUTO mode). */
+        @jakarta.validation.constraints.Min(5)
+        @jakarta.validation.constraints.Max(1440)
+        private Integer freightScheduleLeadMinutes;
     }
 
     @Getter

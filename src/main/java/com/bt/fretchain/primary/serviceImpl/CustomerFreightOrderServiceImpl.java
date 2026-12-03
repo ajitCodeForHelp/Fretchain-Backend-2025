@@ -69,6 +69,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
     private final FreightFinanceService freightFinance;
 
+    private final FreightCouponService couponService;
+
     private final com.fasterxml.jackson.databind.ObjectMapper jsonMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Override
@@ -341,6 +343,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                         estimateRequest
                 );
 
+        applyCoupon(savedOrder, estimateResponse, request.getCouponCode(), customer);
+
         saveOrUpdatePricing(savedOrder, estimateResponse);
         pricingService.saveLines(savedOrder, estimateResponse);
 
@@ -389,6 +393,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         } catch (Exception ignored) {
             // an unreadable saved choice is treated as "no extras"
         }
+        response.setCouponCode(order.getCouponCode());
+        response.setDiscountAmount(order.getDiscountAmount() == null ? BigDecimal.ZERO : order.getDiscountAmount());
         response.setPaymentMethod(order.getPaymentMethod());
         response.setWalletPaid(order.getWalletPaid() == null ? java.math.BigDecimal.ZERO : order.getWalletPaid());
         response.setPayOnDelivery(order.getTotalAmount() == null ? java.math.BigDecimal.ZERO : order.getTotalAmount().subtract(response.getWalletPaid()).max(java.math.BigDecimal.ZERO));
@@ -479,6 +485,14 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
             throw new BadRequestException("freight.price.missing");   // the price lines are what the customer agreed to
         }
 
+        if (order.getCouponCode() != null) {
+            // the coupon is checked again now (limits, dates) and used up once
+            BigDecimal base = chargeRepository.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(order.getRecordId()).stream()
+                    .filter(c -> Boolean.TRUE.equals(c.getTaxable())).map(FreightOrderCharge::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            FreightCouponService.Result cr = couponService.evaluate(order.getCouponCode(), base, customer);
+            if (!cr.ok()) throw new BadRequestException("freight.coupon." + cr.issue());
+            couponService.use(order, cr.coupon(), customer, order.getDiscountAmount());
+        }
         order.setOrderStatus(OrderStatus.PLACED);
         freightFinance.payFromWallet(order, customer, useWallet);
 
@@ -491,8 +505,13 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                 "Order placed by customer"
         );
 
-        // AUTO dispatch: ask the nearest drivers with the customer's vehicle type right away
-        if (dispatch.settings().getFreightMode() == com.bt.fretchain.primary.pojo.enums.AssignmentMode.AUTO) {
+        // AUTO dispatch: ask the nearest drivers with the customer's vehicle type right away. A job scheduled for later waits:
+        // the scheduler offers it shortly before the pickup time (so no driver is blocked for hours); staff can still assign it by hand.
+        boolean later = savedOrder.getPickupType() == PickupType.SCHEDULED && savedOrder.getPickupDateTime() != null
+                && savedOrder.getPickupDateTime().isAfter(LocalDateTime.now().plusMinutes(dispatch.settings().getFreightScheduleLeadMinutes()));
+        if (later) {
+            saveStatusLog(savedOrder, OrderStatus.PLACED, "Scheduled for " + savedOrder.getPickupDateTime().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm")));
+        } else if (dispatch.settings().getFreightMode() == com.bt.fretchain.primary.pojo.enums.AssignmentMode.AUTO) {
             offers.dispatchNext(savedOrder);
         }
 
@@ -714,6 +733,12 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
         if (order.getVehicleCategory() == null) {
             throw new BadRequestException("Vehicle category is required");
+        }
+
+        // a job for later needs a time that is still ahead (at least a few minutes), not one that has passed while the draft sat there
+        if (order.getPickupType() == PickupType.SCHEDULED
+                && (order.getPickupDateTime() == null || order.getPickupDateTime().isBefore(LocalDateTime.now().plusMinutes(10)))) {
+            throw new BadRequestException("freight.schedule.invalid");
         }
 
         if (order.getDistanceKm() == null
@@ -955,6 +980,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setHazardousMaterial(detail.getHazardousMaterial());
                     dto.setTemperatureSensitive(detail.getTemperatureSensitive());
                     dto.setInsuranceRequired(detail.getInsuranceRequired());
+                    dto.setCargoValue(detail.getCargoValue());
                     dto.setForkliftNeeded(detail.getForkliftNeeded());
                     dto.setCraneNeeded(detail.getCraneNeeded());
                     dto.setTrolleyNeeded(detail.getTrolleyNeeded());
@@ -1207,6 +1233,8 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     request.getBreakBulkDetail().getInsuranceRequired()
             );
 
+            estimateRequest.setCargoValue(request.getBreakBulkDetail().getCargoValue());
+
             estimateRequest.setManualLaborRequired(
                     request.getBreakBulkDetail().getManualLaborRequired()
             );
@@ -1232,6 +1260,42 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
             );
         }
 
+        // an update that only carries the price extras (or one part of the form) must not forget what was saved before:
+        // the stored details fill in everything this request does not carry
+        if (request.getContainerDetail() == null) {
+            containerDetailRepository.findByFreightOrder(order).ifPresent(d -> {
+                estimateRequest.setInsurance(d.getInsurance());
+                estimateRequest.setCargoValue(d.getCargoValue());
+                estimateRequest.setDangerousGoods(d.getDangerousGoods());
+            });
+        }
+        if (request.getBreakBulkDetail() == null) {
+            breakBulkDetailRepository.findByFreightOrder(order).ifPresent(d -> {
+                estimateRequest.setInsurance(d.getInsuranceRequired());
+                estimateRequest.setCargoValue(d.getCargoValue());
+                estimateRequest.setManualLaborRequired(d.getManualLaborRequired());
+                estimateRequest.setForkliftNeeded(d.getForkliftNeeded());
+                estimateRequest.setCraneNeeded(d.getCraneNeeded());
+                estimateRequest.setTrolleyNeeded(d.getTrolleyNeeded());
+                estimateRequest.setTemperatureSensitive(d.getTemperatureSensitive());
+                estimateRequest.setDangerousGoods(d.getHazardousMaterial());
+            });
+        }
+        if (request.getBulkMaterialDetail() == null) {
+            bulkMaterialDetailRepository.findByFreightOrder(order).ifPresent(d -> {
+                estimateRequest.setNumberOfTrucks(d.getNumberOfTrucksNeeded());
+                estimateRequest.setTripsPerTruck(d.getEstimatedNumberOfTrips());
+            });
+        }
+        // a parcel's package value is its declared value for insurance
+        if (estimateRequest.getCargoValue() == null) {
+            if (request.getParcelDetail() != null) {
+                estimateRequest.setCargoValue(request.getParcelDetail().getPackageValue());
+            } else if (order.getOrderType() == FreightOrderType.PARCEL) {
+                parcelDetailRepository.findByFreightOrder(order).ifPresent(d -> estimateRequest.setCargoValue(d.getPackageValue()));
+            }
+        }
+
         return estimateRequest;
     }
 
@@ -1249,6 +1313,47 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
             // unreadable stored options: price without them
         }
         return new CustomerFreightOrderDTO.PricingOptions();
+    }
+
+    /**
+     * Takes the coupon off the price: a negative COUPON line, VAT on what is left. A coupon the customer just typed that does not
+     * work is refused with the reason; one saved earlier that no longer qualifies (the order changed) is dropped.
+     */
+    private void applyCoupon(FreightOrder order, CustomerFreightOrderDTO.EstimateResponse est, String requested, SystemUser customer) {
+        if (requested != null) {
+            order.setCouponCode(requested.isBlank() ? null : requested.trim().toUpperCase());
+        }
+        order.setDiscountAmount(BigDecimal.ZERO);
+        est.setDiscountAmount(BigDecimal.ZERO);
+        est.setCouponCode(null);
+        if (order.getCouponCode() == null) return;
+
+        BigDecimal base = BigDecimal.ZERO;
+        for (CustomerFreightOrderDTO.ChargeLine l : est.getLines()) {
+            if (l.isTaxable()) base = base.add(l.getAmount());
+        }
+        FreightCouponService.Result r = couponService.evaluate(order.getCouponCode(), base, customer);
+        if (!r.ok()) {
+            if (requested != null && !requested.isBlank()) throw new BadRequestException("freight.coupon." + r.issue());
+            order.setCouponCode(null);
+            return;
+        }
+        BigDecimal d = r.discount();
+        CustomerFreightOrderDTO.ChargeLine line = new CustomerFreightOrderDTO.ChargeLine();
+        line.setCode("COUPON");
+        line.setLabel("Coupon " + r.coupon().getCouponCode());
+        line.setQuantity(BigDecimal.ONE);
+        line.setUnitPrice(d.negate());
+        line.setAmount(d.negate());
+        line.setTaxable(false);
+        est.getLines().add(line);
+        BigDecimal vat = com.bt.fretchain.primary.finance.FinanceCalculator.percentOf(base.subtract(d), est.getVatPercent() == null ? BigDecimal.ZERO : est.getVatPercent());
+        est.setSubTotal(est.getSubTotal().subtract(d));
+        est.setTaxAmount(vat);
+        est.setTotalAmount(est.getSubTotal().add(vat));
+        est.setCouponCode(r.coupon().getCouponCode());
+        est.setDiscountAmount(d);
+        order.setDiscountAmount(d);
     }
 
     private void saveOrUpdatePricing(
@@ -1362,6 +1467,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setHazardousMaterial(request.getHazardousMaterial());
         detail.setTemperatureSensitive(request.getTemperatureSensitive());
         detail.setInsuranceRequired(request.getInsuranceRequired());
+        detail.setCargoValue(request.getCargoValue());
         detail.setForkliftNeeded(request.getForkliftNeeded());
         detail.setCraneNeeded(request.getCraneNeeded());
         detail.setTrolleyNeeded(request.getTrolleyNeeded());

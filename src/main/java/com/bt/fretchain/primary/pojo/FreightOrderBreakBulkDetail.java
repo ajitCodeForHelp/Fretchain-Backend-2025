@@ -56,6 +56,10 @@ public class FreightOrderBreakBulkDetail extends BaseEntity {
     @Column(name = "insurance_required")
     private Boolean insuranceRequired = false;
 
+    /** Declared value of the cargo: the insurance premium is a percentage of it. */
+    @Column(name = "cargo_value", precision = 14, scale = 2)
+    private java.math.BigDecimal cargoValue;
+
     @Column(name = "forklift_needed")
     private Boolean forkliftNeeded = false;
 
