@@ -44,6 +44,14 @@ public class CustomerFreightOrderDTO {
 
         private Boolean trolleyNeeded = false;
 
+        /** Hours of use of each machine charged per hour (empty = 1 hour minimum). */
+        private Double forkliftHours;
+        private Double craneHours;
+        private Double trolleyHours;
+
+        /** An empty container carries no cargo: no cargo extras (insurance, helpers, workers). */
+        private Boolean containerEmpty = false;
+
         private Boolean dangerousGoods = false;
 
         private Boolean temperatureSensitive = false;
@@ -137,6 +145,9 @@ public class CustomerFreightOrderDTO {
         private BigDecimal vatPercent;
 
         private boolean insuranceRequired;
+
+        /** The extras this kind of order can have (HELPERS, LOADING_UNLOADING, WORKERS, EMERGENCY, INSURANCE): the app shows only these. */
+        private List<String> allowedExtras = new ArrayList<>();
 
         private WaitingInfo waiting;
 
@@ -340,6 +351,11 @@ public class CustomerFreightOrderDTO {
         /** Declared value of the cargo (needed when insurance is chosen). */
         private BigDecimal cargoValue;
 
+        /** Hours of use of each machine charged per hour. */
+        private Double forkliftHours;
+        private Double craneHours;
+        private Double trolleyHours;
+
         private Boolean forkliftNeeded = false;
 
         private Boolean craneNeeded = false;
@@ -460,6 +476,9 @@ public class CustomerFreightOrderDTO {
 
         private String packagingType;
 
+        /** SMALL, MEDIUM or LARGE. */
+        private String parcelSize;
+
         private Boolean expressDelivery = false;
 
         private Boolean sameDay = false;
@@ -494,6 +513,15 @@ public class CustomerFreightOrderDTO {
         private Integer numberOfTrucksNeeded;
 
         private Integer estimatedNumberOfTrips;
+
+        /** Road access to the delivery site (the loading site uses siteAccessibility). */
+        private String deliverySiteAccessibility;
+
+        /** LOADER (a loader at the site) or BY_HAND. */
+        private String loadingMethod;
+
+        /** TIPPED, BY_HAND or CRANE. */
+        private String unloadingMethod;
     }
 
 

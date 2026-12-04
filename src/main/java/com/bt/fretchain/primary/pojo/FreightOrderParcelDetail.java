@@ -38,6 +38,9 @@ public class FreightOrderParcelDetail extends BaseEntity {
     @Column(name = "packaging_type", length = 100)
     private String packagingType;
 
+    @Column(name = "parcel_size", length = 20)
+    private String parcelSize;
+
     @Column(name = "express_delivery")
     private Boolean expressDelivery = false;
 

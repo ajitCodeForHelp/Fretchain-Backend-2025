@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class CustomerFreightOrderController extends _BaseController {
 
+    private final com.bt.fretchain.primary.serviceImpl.FreightPricingService pricingService;
     private final com.bt.fretchain.primary.serviceImpl.FreightCouponService couponService;
     private final CustomerFreightOrderService customerFreightOrderService;
 
@@ -79,6 +80,17 @@ public class CustomerFreightOrderController extends _BaseController {
                         .data(customerFreightOrderService.orderDetail(orderUuid, user))
                         .build()
         );
+    }
+
+    /** How each machine is charged (once per job or per hour), so the order form knows which ones ask for hours. */
+    @GetMapping("/equipment-rules")
+    public ResponseEntity<ResponseData> equipmentRules() {
+        var r = pricingService.rules();
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("forklift", java.util.Map.of("fee", r.getForkliftFee() == null ? 0 : r.getForkliftFee(), "perHour", r.getForkliftUnit() == com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_HOUR));
+        m.put("crane", java.util.Map.of("fee", r.getCraneFee() == null ? 0 : r.getCraneFee(), "perHour", r.getCraneUnit() == com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_HOUR));
+        m.put("trolley", java.util.Map.of("fee", r.getTrolleyFee() == null ? 0 : r.getTrolleyFee(), "perHour", r.getTrolleyUnit() == com.bt.fretchain.primary.pojo.enums.ChargeUnit.PER_HOUR));
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("record.fetched").data(m).build());
     }
 
     /** Coupons the customer can apply to a freight order. */

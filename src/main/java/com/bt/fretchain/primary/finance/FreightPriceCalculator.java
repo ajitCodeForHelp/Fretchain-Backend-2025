@@ -41,7 +41,7 @@ public final class FreightPriceCalculator {
             boolean mineral, Fare fare, Double distanceKm, int dropCount, BigDecimal multiDropCharge, List<Truck> trucks,
             boolean insuranceChosen, boolean insuranceRequired, BigDecimal cargoValue, BigDecimal insurancePercent,
             int helpers, boolean loadingUnloading, int workers, double handlingHours,
-            boolean forklift, boolean crane, boolean trolley, double equipmentHours,
+            boolean forklift, boolean crane, boolean trolley, double forkliftHours, double craneHours, double trolleyHours,
             boolean dangerousGoods, boolean temperatureSensitive, boolean emergency, boolean nightPickup,
             BigDecimal vatPercent, FreightPricingSetting rules) {
     }
@@ -102,9 +102,9 @@ public final class FreightPriceCalculator {
                     BigDecimal.valueOf(qty), r.getLabourHourlyRate(), xaf(r.getLabourHourlyRate().multiply(BigDecimal.valueOf(qty))), true));
         }
         // ---- equipment
-        equipment(lines, in.forklift(), "FORKLIFT", "Forklift", r.getForkliftFee(), r.getForkliftUnit(), in.equipmentHours());
-        equipment(lines, in.crane(), "CRANE", "Crane", r.getCraneFee(), r.getCraneUnit(), in.equipmentHours());
-        equipment(lines, in.trolley(), "TROLLEY", "Trolley", r.getTrolleyFee(), r.getTrolleyUnit(), in.equipmentHours());
+        equipment(lines, in.forklift(), "FORKLIFT", "Forklift", r.getForkliftFee(), r.getForkliftUnit(), in.forkliftHours());
+        equipment(lines, in.crane(), "CRANE", "Crane", r.getCraneFee(), r.getCraneUnit(), in.craneHours());
+        equipment(lines, in.trolley(), "TROLLEY", "Trolley", r.getTrolleyFee(), r.getTrolleyUnit(), in.trolleyHours());
 
         // ---- surcharges
         if (in.dangerousGoods() && pos(r.getDangerousGoodsSurcharge())) {

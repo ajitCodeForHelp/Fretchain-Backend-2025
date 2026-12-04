@@ -77,22 +77,35 @@ public class FreightPricingService {
             }
         }
 
-        boolean insuranceChosen = o.getInsurance() != null ? o.getInsurance() : Boolean.TRUE.equals(req.getInsurance());
-        BigDecimal cargoValue = o.getCargoValue() != null ? o.getCargoValue() : req.getCargoValue();
-        int workers = o.getWorkers() != null ? o.getWorkers() : Boolean.TRUE.equals(req.getManualLaborRequired()) ? 1 : 0;
+        // ---- the extras this kind of order can have (the app shows only these; anything else sent is ignored)
+        BigDecimal cargoValue = req.getCargoValue() != null ? req.getCargoValue() : o.getCargoValue();
+        boolean hasValue = cargoValue != null && cargoValue.signum() > 0;
+        boolean empty = Boolean.TRUE.equals(req.getContainerEmpty());
+        List<String> allowed = allowedExtras(req.getOrderType(), empty, hasValue);
+        boolean compulsory = cargo != null && Boolean.TRUE.equals(cargo.getInsuranceRequired());
+        boolean insuranceChosen = allowed.contains("INSURANCE") && (o.getInsurance() != null ? o.getInsurance() : Boolean.TRUE.equals(req.getInsurance()));
+        int helpers = allowed.contains("HELPERS") && o.getHelpers() != null ? Math.max(0, o.getHelpers()) : 0;
+        boolean loadingUnloading = allowed.contains("LOADING_UNLOADING") && Boolean.TRUE.equals(o.getLoadingUnloading());
+        int workers = allowed.contains("WORKERS") ? (o.getWorkers() != null ? o.getWorkers() : Boolean.TRUE.equals(req.getManualLaborRequired()) ? 1 : 0) : 0;
+        boolean emergency = allowed.contains("EMERGENCY") && Boolean.TRUE.equals(o.getEmergency());
+        double fallbackHours = o.getEquipmentHours() == null ? 0 : Math.max(0, o.getEquipmentHours());
+        double forkliftH = req.getForkliftHours() != null ? req.getForkliftHours() : fallbackHours;
+        double craneH = req.getCraneHours() != null ? req.getCraneHours() : fallbackHours;
+        double trolleyH = req.getTrolleyHours() != null ? req.getTrolleyHours() : fallbackHours;
         LocalDateTime when = req.getPickupDateTime() == null ? LocalDateTime.now() : req.getPickupDateTime();
 
         Result res = FreightPriceCalculator.price(new FreightPriceCalculator.Input(
                 mineral, fare(vc), req.getDistanceKm(), req.getDropCount() == null ? 1 : req.getDropCount(), vc.getMultiDropCharges(), trucks,
-                insuranceChosen, cargo != null && Boolean.TRUE.equals(cargo.getInsuranceRequired()), cargoValue, sp.getInsurancePercentage(),
-                Math.max(0, o.getHelpers() == null ? 0 : o.getHelpers()), Boolean.TRUE.equals(o.getLoadingUnloading()), Math.max(0, workers),
+                insuranceChosen, compulsory, cargoValue, sp.getInsurancePercentage(),
+                helpers, loadingUnloading, Math.max(0, workers),
                 o.getHandlingHours() == null ? 0 : Math.max(0, o.getHandlingHours()),
                 Boolean.TRUE.equals(req.getForkliftNeeded()), Boolean.TRUE.equals(req.getCraneNeeded()), Boolean.TRUE.equals(req.getTrolleyNeeded()),
-                o.getEquipmentHours() == null ? 0 : Math.max(0, o.getEquipmentHours()),
-                Boolean.TRUE.equals(req.getDangerousGoods()), Boolean.TRUE.equals(req.getTemperatureSensitive()), Boolean.TRUE.equals(o.getEmergency()),
+                Math.max(0, forkliftH), Math.max(0, craneH), Math.max(0, trolleyH),
+                Boolean.TRUE.equals(req.getDangerousGoods()) && !empty, Boolean.TRUE.equals(req.getTemperatureSensitive()), emergency,
                 isNight(when, rules), sp.getTaxPercentage(), rules));
 
         EstimateResponse out = new EstimateResponse();
+        out.setAllowedExtras(allowed);
         int order = 0;
         for (FreightPriceCalculator.Line l : res.lines()) {
             ChargeLine c = new ChargeLine();
@@ -121,6 +134,34 @@ public class FreightPricingService {
         out.setExtraKmFare(sum(res, "TRANSPORT", "TRUCK_TRIPS").subtract(out.getBaseCharges()).subtract(out.getBaseFare()).max(BigDecimal.ZERO));
 
         out.setWaiting(waitingInfo(rules));
+        return out;
+    }
+
+    /**
+     * The extras each kind of order can have. An empty container carries no cargo (only help with loading / unloading and
+     * emergency); mineral orders take no cargo value, so no insurance; insurance needs the cargo value from the order form.
+     */
+    public static List<String> allowedExtras(FreightOrderType type, boolean emptyContainer, boolean hasCargoValue) {
+        List<String> out = new ArrayList<>();
+        if (type == null) return out;
+        switch (type) {
+            case CONTAINER -> {
+                out.add("LOADING_UNLOADING");
+                if (!emptyContainer) out.add("HELPERS");
+                out.add("EMERGENCY");
+                if (!emptyContainer && hasCargoValue) out.add("INSURANCE");
+            }
+            case BREAK_BULK -> {
+                out.addAll(List.of("HELPERS", "WORKERS", "LOADING_UNLOADING", "EMERGENCY"));
+                if (hasCargoValue) out.add("INSURANCE");
+            }
+            case BULK_MATERIAL -> out.addAll(List.of("WORKERS", "EMERGENCY"));
+            case PARCEL -> {
+                out.add("EMERGENCY");
+                if (hasCargoValue) out.add("INSURANCE");
+            }
+            default -> { }
+        }
         return out;
     }
 

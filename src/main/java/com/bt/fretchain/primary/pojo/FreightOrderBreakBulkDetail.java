@@ -60,6 +60,15 @@ public class FreightOrderBreakBulkDetail extends BaseEntity {
     @Column(name = "cargo_value", precision = 14, scale = 2)
     private java.math.BigDecimal cargoValue;
 
+    @Column(name = "forklift_hours")
+    private Double forkliftHours;
+
+    @Column(name = "crane_hours")
+    private Double craneHours;
+
+    @Column(name = "trolley_hours")
+    private Double trolleyHours;
+
     @Column(name = "forklift_needed")
     private Boolean forkliftNeeded = false;
 

@@ -594,6 +594,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setPackageValue(request.getPackageValue());
 
         detail.setPackagingType(request.getPackagingType());
+        detail.setParcelSize(request.getParcelSize());
 
         detail.setExpressDelivery(request.getExpressDelivery());
         detail.setSameDay(request.getSameDay());
@@ -649,6 +650,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setEstimatedNumberOfTrips(
                 request.getEstimatedNumberOfTrips()
         );
+        detail.setDeliverySiteAccessibility(request.getDeliverySiteAccessibility());
+        detail.setLoadingMethod(request.getLoadingMethod());
+        detail.setUnloadingMethod(request.getUnloadingMethod());
 
         bulkMaterialDetailRepository.save(detail);
     }
@@ -879,6 +883,12 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setLines(pricingService.lines(order));
                     dto.setInsuranceRequired(order.getCategory() != null && Boolean.TRUE.equals(order.getCategory().getInsuranceRequired()));
                     dto.setWaiting(pricingService.waitingInfo(pricingService.rules()));
+                    // which extras this order can still change (from what the order form saved)
+                    boolean emptyC = containerDetailRepository.findByFreightOrder(order).map(d -> d.getLoadType() == com.bt.fretchain.primary.pojo.enums.ContainerLoadType.EMPTY).orElse(false);
+                    BigDecimal formValue = containerDetailRepository.findByFreightOrder(order).map(FreightOrderContainerDetail::getCargoValue).orElse(null);
+                    if (formValue == null) formValue = breakBulkDetailRepository.findByFreightOrder(order).map(FreightOrderBreakBulkDetail::getCargoValue).orElse(null);
+                    if (formValue == null) formValue = parcelDetailRepository.findByFreightOrder(order).map(FreightOrderParcelDetail::getPackageValue).orElse(null);
+                    dto.setAllowedExtras(FreightPricingService.allowedExtras(order.getOrderType(), emptyC, formValue != null && formValue.signum() > 0));
                     dto.setVatPercent(systemPricingRepository.findTopByOrderByRecordIdAsc().map(SystemPricing::getTaxPercentage).orElse(java.math.BigDecimal.ZERO));
 
                     response.setPricing(dto);
@@ -981,6 +991,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setTemperatureSensitive(detail.getTemperatureSensitive());
                     dto.setInsuranceRequired(detail.getInsuranceRequired());
                     dto.setCargoValue(detail.getCargoValue());
+                    dto.setForkliftHours(detail.getForkliftHours());
+                    dto.setCraneHours(detail.getCraneHours());
+                    dto.setTrolleyHours(detail.getTrolleyHours());
                     dto.setForkliftNeeded(detail.getForkliftNeeded());
                     dto.setCraneNeeded(detail.getCraneNeeded());
                     dto.setTrolleyNeeded(detail.getTrolleyNeeded());
@@ -1009,6 +1022,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setCodAmount(detail.getCodAmount());
                     dto.setPackageValue(detail.getPackageValue());
                     dto.setPackagingType(detail.getPackagingType());
+                    dto.setParcelSize(detail.getParcelSize());
                     dto.setExpressDelivery(detail.getExpressDelivery());
                     dto.setSameDay(detail.getSameDay());
                     dto.setScheduledDeliveryTime(detail.getScheduledDeliveryTime());
@@ -1042,6 +1056,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                     dto.setDeliveryInstructions(detail.getDeliveryInstructions());
                     dto.setNumberOfTrucksNeeded(detail.getNumberOfTrucksNeeded());
                     dto.setEstimatedNumberOfTrips(detail.getEstimatedNumberOfTrips());
+                    dto.setDeliverySiteAccessibility(detail.getDeliverySiteAccessibility());
+                    dto.setLoadingMethod(detail.getLoadingMethod());
+                    dto.setUnloadingMethod(detail.getUnloadingMethod());
 
                     response.setBulkMaterialDetail(dto);
                 });
@@ -1144,6 +1161,14 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setInsurance(request.getInsurance());
         detail.setCargoValue(request.getCargoValue());
         detail.setReturnEmptyContainer(request.getReturnEmptyContainer());
+        if (request.getLoadType() == com.bt.fretchain.primary.pojo.enums.ContainerLoadType.EMPTY) {
+            // an empty container carries no cargo: nothing about cargo is kept
+            detail.setDangerousGoods(false);
+            detail.setNatureOfGoods(null);
+            detail.setCargoWeightKg(null);
+            detail.setInsurance(false);
+            detail.setCargoValue(null);
+        }
 
         FreightOrderContainerDetail savedDetail =
                 containerDetailRepository.save(detail);
@@ -1260,6 +1285,14 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
             );
         }
 
+        if (request.getBreakBulkDetail() != null) {
+            estimateRequest.setForkliftHours(request.getBreakBulkDetail().getForkliftHours());
+            estimateRequest.setCraneHours(request.getBreakBulkDetail().getCraneHours());
+            estimateRequest.setTrolleyHours(request.getBreakBulkDetail().getTrolleyHours());
+        }
+        if (request.getContainerDetail() != null) {
+            estimateRequest.setContainerEmpty(request.getContainerDetail().getLoadType() == com.bt.fretchain.primary.pojo.enums.ContainerLoadType.EMPTY);
+        }
         // an update that only carries the price extras (or one part of the form) must not forget what was saved before:
         // the stored details fill in everything this request does not carry
         if (request.getContainerDetail() == null) {
@@ -1267,6 +1300,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                 estimateRequest.setInsurance(d.getInsurance());
                 estimateRequest.setCargoValue(d.getCargoValue());
                 estimateRequest.setDangerousGoods(d.getDangerousGoods());
+                estimateRequest.setContainerEmpty(d.getLoadType() == com.bt.fretchain.primary.pojo.enums.ContainerLoadType.EMPTY);
             });
         }
         if (request.getBreakBulkDetail() == null) {
@@ -1279,6 +1313,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                 estimateRequest.setTrolleyNeeded(d.getTrolleyNeeded());
                 estimateRequest.setTemperatureSensitive(d.getTemperatureSensitive());
                 estimateRequest.setDangerousGoods(d.getHazardousMaterial());
+                estimateRequest.setForkliftHours(d.getForkliftHours());
+                estimateRequest.setCraneHours(d.getCraneHours());
+                estimateRequest.setTrolleyHours(d.getTrolleyHours());
             });
         }
         if (request.getBulkMaterialDetail() == null) {
@@ -1425,6 +1462,14 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setInsurance(request.getInsurance());
         detail.setCargoValue(request.getCargoValue());
         detail.setReturnEmptyContainer(request.getReturnEmptyContainer());
+        if (request.getLoadType() == com.bt.fretchain.primary.pojo.enums.ContainerLoadType.EMPTY) {
+            // an empty container carries no cargo: nothing about cargo is kept
+            detail.setDangerousGoods(false);
+            detail.setNatureOfGoods(null);
+            detail.setCargoWeightKg(null);
+            detail.setInsurance(false);
+            detail.setCargoValue(null);
+        }
 
         FreightOrderContainerDetail savedDetail =
                 containerDetailRepository.save(detail);
@@ -1468,6 +1513,9 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         detail.setTemperatureSensitive(request.getTemperatureSensitive());
         detail.setInsuranceRequired(request.getInsuranceRequired());
         detail.setCargoValue(request.getCargoValue());
+        detail.setForkliftHours(request.getForkliftHours());
+        detail.setCraneHours(request.getCraneHours());
+        detail.setTrolleyHours(request.getTrolleyHours());
         detail.setForkliftNeeded(request.getForkliftNeeded());
         detail.setCraneNeeded(request.getCraneNeeded());
         detail.setTrolleyNeeded(request.getTrolleyNeeded());

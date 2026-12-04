@@ -49,4 +49,13 @@ public class FreightOrderBulkMaterialDetail extends BaseEntity {
 
     @Column(name = "estimated_number_of_trips")
     private Integer estimatedNumberOfTrips;
+
+    @Column(name = "delivery_site_accessibility", length = 100)
+    private String deliverySiteAccessibility;
+
+    @Column(name = "loading_method", length = 50)
+    private String loadingMethod;
+
+    @Column(name = "unloading_method", length = 50)
+    private String unloadingMethod;
 }
