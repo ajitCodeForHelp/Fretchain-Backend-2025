@@ -614,6 +614,19 @@ public class StoreOrderService {
             d.setDriverMobile((o.getDriver().getCountryCode() == null ? "" : o.getDriver().getCountryCode()) + o.getDriver().getMobile());
             d.setDriverVehicle(o.getDriver().getVehicle() == null ? null : o.getDriver().getVehicle().getVehicleNumber());
             d.setDriverAssignedAt(o.getDriverAssignedAt());
+            // the position is shared only while the partner is on the move for this order
+            if (o.getDriver().getCurrentLat() != null && (o.getStatus() == StoreOrderStatus.READY || o.getStatus() == StoreOrderStatus.OUT_FOR_DELIVERY)) {
+                d.setDriverLat(o.getDriver().getCurrentLat());
+                d.setDriverLng(o.getDriver().getCurrentLng());
+                d.setDriverLocationAt(o.getDriver().getLastLocationUpdatedAt());
+            }
+        }
+        if (o.getShop() != null && o.getShop().getLatitude() != null && o.getShop().getLongitude() != null) {
+            d.setStoreLat(o.getShop().getLatitude().doubleValue());
+            d.setStoreLng(o.getShop().getLongitude().doubleValue());
+        } else if (o.getRestaurant() != null && o.getRestaurant().getLatitude() != null && o.getRestaurant().getLongitude() != null) {
+            d.setStoreLat(o.getRestaurant().getLatitude().doubleValue());
+            d.setStoreLng(o.getRestaurant().getLongitude().doubleValue());
         }
         d.setCanAssignDriver(false);
         return d;

@@ -280,6 +280,13 @@ public class StoreOrderDTO {
         private String offerMode;
         private String driverVehicle;
         private LocalDateTime driverAssignedAt;
+
+        /** Where the delivery partner is now (only while he is on his way to the store or to the customer) and the store's own position. */
+        private Double driverLat;
+        private Double driverLng;
+        private LocalDateTime driverLocationAt;
+        private Double storeLat;
+        private Double storeLng;
         /** Admin: a driver can be assigned or changed now. */
         private Boolean canAssignDriver = false;
 
