@@ -6,6 +6,7 @@ import com.bt.fretchain.primary.pojo.enums.FreightOrderType;
 import com.bt.fretchain.primary.pojo.enums.PickupType;
 import com.bt.fretchain.primary.pojo.enums.StorePaymentMethod;
 import com.bt.fretchain.primary.repository.FreightOrderBreakBulkDetailRepository;
+import com.bt.fretchain.primary.repository.FreightOrderChargeRepository;
 import com.bt.fretchain.primary.repository.FreightOrderBulkMaterialDetailRepository;
 import com.bt.fretchain.primary.repository.FreightOrderContainerDetailRepository;
 import com.bt.fretchain.primary.repository.FreightOrderContainerItemRepository;
@@ -40,6 +41,7 @@ public class OrderInfoBuilder {
     private final FreightOrderParcelDetailRepository parcels;
     private final FreightOrderDocumentRepository documents;
     private final FreightFinanceService freightFinance;
+    private final FreightOrderChargeRepository charges;
 
     // ================================================================ freight
 
@@ -84,6 +86,10 @@ public class OrderInfoBuilder {
             sections.add(fpay);
         }
 
+        // the extras the customer ordered (what is actually charged on the order)
+        OfferDTO.Section extras = extrasSection(o);
+        if (!extras.getRows().isEmpty()) sections.add(extras);
+
         // files the customer attached (cargo photos, packing list, invoice)
         List<FreightOrderDocument> docs = documents.findByFreightOrder(o);
         if (!docs.isEmpty()) {
@@ -122,6 +128,38 @@ public class OrderInfoBuilder {
         return null;
     }
 
+    private List<FreightOrderCharge> chargeLines(FreightOrder o) {
+        return o.getRecordId() == null ? List.of() : charges.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(o.getRecordId());
+    }
+
+    private boolean insured(FreightOrder o) {
+        return chargeLines(o).stream().anyMatch(c -> "INSURANCE".equals(c.getCode()));
+    }
+
+    /** Helpers, loading help, workers, emergency and insurance, as ordered (read from the price lines, so it is what is charged). */
+    private OfferDTO.Section extrasSection(FreightOrder o) {
+        OfferDTO.Section s = section("extras", "Extras ordered");
+        for (FreightOrderCharge c : chargeLines(o)) {
+            if (c.getCode() == null) continue;
+            String qty = c.getQuantity() == null ? "" : trim(c.getQuantity().doubleValue());
+            switch (c.getCode()) {
+                case "HELPERS" -> add(s, "Helpers", qty);
+                case "LOADING_UNLOADING" -> add(s, "Loading / unloading help", "Yes");
+                case "LABOUR" -> add(s, "Workers (manual labour)", qty);
+                case "EXTENDED_HANDLING" -> add(s, "Extended handling", c.getLabel());
+                case "EMERGENCY" -> s.getRows().add(new OfferDTO.Row("Emergency delivery", "Yes", true));
+                case "INSURANCE" -> add(s, "Cargo insurance", "Yes");
+                default -> { }
+            }
+        }
+        return s;
+    }
+
+    private static String hours(Boolean needed, Double h) {
+        if (!Boolean.TRUE.equals(needed)) return null;
+        return h == null ? "Needed" : "Needed, " + trim(h) + (h == 1 ? " hour" : " hours");
+    }
+
     private void containerSection(FreightOrder o, List<OfferDTO.Section> out) {
         containers.findByFreightOrder(o).ifPresent(c -> {
             OfferDTO.Section s = section("goods", "Container and cargo");
@@ -131,7 +169,7 @@ public class OrderInfoBuilder {
             flag(s, "Dangerous goods", c.getDangerousGoods(), true);
             add(s, "Shipping line", c.getShippingLine());
             flag(s, "Return empty container", c.getReturnEmptyContainer(), false);
-            flag(s, "Insured", c.getInsurance(), false);
+            if (insured(o)) add(s, "Insured", "Yes");
             for (FreightOrderContainerItem it : containerItems.findByContainerDetail(c)) {
                 OfferDTO.Item item = new OfferDTO.Item();
                 item.setName("Container " + nz(it.getContainerNumber(), "(number not given)"));
@@ -161,11 +199,10 @@ public class OrderInfoBuilder {
             flag(care, "Temperature sensitive", b.getTemperatureSensitive(), true);
             flag(care, "Special handling required", b.getHandlingRequired(), true);
             flag(care, "Safety gear required", b.getSafetyRequired(), true);
-            flag(care, "Insured", b.getInsuranceRequired(), false);
-            flag(care, "Forklift needed", b.getForkliftNeeded(), false);
-            flag(care, "Crane needed", b.getCraneNeeded(), false);
-            flag(care, "Trolley needed", b.getTrolleyNeeded(), false);
-            flag(care, "Manual labour needed", b.getManualLaborRequired(), false);
+            if (insured(o)) add(care, "Insured", "Yes");
+            add(care, "Forklift", hours(b.getForkliftNeeded(), b.getForkliftHours()));
+            add(care, "Crane", hours(b.getCraneNeeded(), b.getCraneHours()));
+            add(care, "Trolley", hours(b.getTrolleyNeeded(), b.getTrolleyHours()));
             if (!care.getRows().isEmpty()) out.add(care);
         });
     }
@@ -176,15 +213,22 @@ public class OrderInfoBuilder {
             add(s, "Material", "OTHER".equalsIgnoreCase(b.getMaterialType()) ? nz(b.getOtherMaterialType(), "Other") : pretty(b.getMaterialType()));
             if (b.getQuantity() != null) add(s, "Quantity", trim(b.getQuantity()) + " " + unit(b.getQuantityUnit()));
             if (b.getEstimatedWeightKg() != null) add(s, "Estimated weight", trim(b.getEstimatedWeightKg()) + " kg");
-            if (b.getNumberOfTrucksNeeded() != null) add(s, "Trucks needed", String.valueOf(b.getNumberOfTrucksNeeded()));
-            if (b.getEstimatedNumberOfTrips() != null) add(s, "Estimated trips", String.valueOf(b.getEstimatedNumberOfTrips()));
+            if (b.getNumberOfTrucksNeeded() != null && b.getEstimatedNumberOfTrips() != null) {
+                int t = b.getNumberOfTrucksNeeded();
+                int p = b.getEstimatedNumberOfTrips();
+                add(s, "Trucks and trips", t + (t == 1 ? " truck" : " trucks") + " x " + p + (p == 1 ? " trip" : " trips") + " (" + (t * p) + (t * p == 1 ? " trip" : " trips") + " in all)");
+            } else if (b.getNumberOfTrucksNeeded() != null) {
+                add(s, "Trucks needed", String.valueOf(b.getNumberOfTrucksNeeded()));
+            }
             out.add(s);
 
             OfferDTO.Section sites = section("sites", "Sites");
             add(sites, "Loading site", b.getLoadingSite());
-            add(sites, "Road to the site", pretty(b.getSiteAccessibility()));
+            add(sites, "Road to the loading point", pretty(b.getSiteAccessibility()));
+            add(sites, "Who loads the truck", "BY_HAND".equals(b.getLoadingMethod()) ? "By hand" : "LOADER".equals(b.getLoadingMethod()) ? "A loader at the site" : null);
             add(sites, "Delivery site", b.getDeliverySite());
-            add(sites, "Delivery time window", b.getDeliveryTimeWindow());
+            add(sites, "Road to the delivery site", pretty(b.getDeliverySiteAccessibility()));
+            add(sites, "Unloading", "TIPPED".equals(b.getUnloadingMethod()) ? "Tipped from the truck" : "BY_HAND".equals(b.getUnloadingMethod()) ? "By hand (workers)" : "CRANE".equals(b.getUnloadingMethod()) ? "By crane" : null);
             add(sites, "Delivery instructions", b.getDeliveryInstructions());
             if (!sites.getRows().isEmpty()) out.add(sites);
         });
@@ -196,6 +240,7 @@ public class OrderInfoBuilder {
             add(s, "Package type", pretty(p.getPackageType()));
             if (p.getNumberOfPackages() != null) add(s, "Number of packages", String.valueOf(p.getNumberOfPackages()));
             if (p.getWeightKg() != null) add(s, "Weight", trim(p.getWeightKg()) + " kg");
+            add(s, "Parcel size", pretty(p.getParcelSize()));
             add(s, "Packaging", pretty(p.getPackagingType()));
             flag(s, "Fragile", p.getFragile(), true);
             flag(s, "Express delivery", p.getExpressDelivery(), true);

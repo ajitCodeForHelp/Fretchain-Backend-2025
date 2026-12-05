@@ -101,6 +101,33 @@ public class FreightTrackDTO {
         private java.time.LocalDateTime pickupDateTime;
         /** Pickup and delivery records (photos, condition, who signed); the signature drawing itself is not sent. */
         private List<ProofDTO.View> proofs = new ArrayList<>();
+        private Bill bill;
+    }
+
+    /** The bill of a freight order as the customer sees it: every charge, VAT, coupon, total and how it is paid. */
+    @Getter
+    @Setter
+    public static class Bill {
+        private List<BillLine> lines = new ArrayList<>();
+        private BigDecimal vat;
+        private String couponCode;
+        private BigDecimal discount;
+        private BigDecimal total;
+        private BigDecimal cargoValue;
+        private BigDecimal walletPaid;
+        private BigDecimal payOnDelivery;
+        private String paymentMethod;
+        private boolean paid;
+    }
+
+    @Getter
+    @Setter
+    public static class BillLine {
+        private String label;
+        private BigDecimal quantity;
+        private BigDecimal amount;
+        /** added after the order was placed (waiting time) */
+        private boolean actual;
     }
 
     @Getter

@@ -46,6 +46,11 @@ public class CustomerFreightTrackService {
     private final OrderNotifier notifier;
     private final ProofService proofService;
     private final OrderInfoBuilder info;
+    private final FreightOrderChargeRepository chargeRepository;
+    private final FreightOrderPricingRepository pricingRepository;
+    private final FreightOrderContainerDetailRepository containerDetails;
+    private final FreightOrderBreakBulkDetailRepository breakBulkDetails;
+    private final FreightOrderParcelDetailRepository parcelDetails;
     private final FreightFinanceService freightFinance;
 
     @Transactional(readOnly = true)
@@ -105,7 +110,9 @@ public class CustomerFreightTrackService {
         // what the customer entered: cargo, handling, sites, documents ... (same blocks the driver sees)
         com.bt.fretchain.primary.dto.OfferDTO.View detail = new com.bt.fretchain.primary.dto.OfferDTO.View();
         info.fill(detail, o);
-        t.setSections(detail.getSections());
+        // the driver's "cash to collect" block is not for the customer: the bill below says what is paid and what is due
+        t.setSections(detail.getSections().stream().filter(sec -> !"freight-payment".equals(sec.getKey())).collect(Collectors.toList()));
+        t.setBill(bill(o));
         t.setInstructions(detail.getInstructions());
         t.setPickupDateTime(o.getPickupDateTime());
         for (var pv : proofService.forOrder(o)) {
@@ -135,6 +142,33 @@ public class CustomerFreightTrackService {
         l.setStatusTime(LocalDateTime.now());
         logs.save(l);
         return track(uuid, customer);
+    }
+
+    private Bill bill(FreightOrder o) {
+        Bill b = new Bill();
+        for (FreightOrderCharge c : chargeRepository.findByFreightOrder_RecordIdOrderBySortOrderAscRecordIdAsc(o.getRecordId())) {
+            if ("COUPON".equals(c.getCode())) continue;
+            BillLine l = new BillLine();
+            l.setLabel(c.getLabel());
+            l.setQuantity(c.getQuantity());
+            l.setAmount(c.getAmount());
+            l.setActual(Boolean.TRUE.equals(c.getActual()));
+            b.getLines().add(l);
+        }
+        pricingRepository.findByFreightOrder(o).ifPresent(p -> b.setVat(p.getTaxAmount()));
+        b.setCouponCode(o.getCouponCode());
+        b.setDiscount(o.getDiscountAmount());
+        b.setTotal(o.getTotalAmount());
+        java.math.BigDecimal wallet = o.getWalletPaid() == null ? java.math.BigDecimal.ZERO : o.getWalletPaid();
+        b.setWalletPaid(wallet);
+        b.setPaid(o.getOrderStatus() == OrderStatus.DELIVERED);
+        b.setPayOnDelivery(o.getOrderStatus() == OrderStatus.DELIVERED || o.getTotalAmount() == null ? java.math.BigDecimal.ZERO : o.getTotalAmount().subtract(wallet).max(java.math.BigDecimal.ZERO));
+        b.setPaymentMethod(o.getPaymentMethod() == null ? null : o.getPaymentMethod().name());
+        java.math.BigDecimal value = containerDetails.findByFreightOrder(o).map(FreightOrderContainerDetail::getCargoValue).orElse(null);
+        if (value == null) value = breakBulkDetails.findByFreightOrder(o).map(FreightOrderBreakBulkDetail::getCargoValue).orElse(null);
+        if (value == null) value = parcelDetails.findByFreightOrder(o).map(FreightOrderParcelDetail::getPackageValue).orElse(null);
+        b.setCargoValue(value);
+        return b;
     }
 
     // ---------------------------------------------------------------- mapping
