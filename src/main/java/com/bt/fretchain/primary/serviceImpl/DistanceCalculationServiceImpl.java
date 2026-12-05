@@ -25,6 +25,9 @@ public class DistanceCalculationServiceImpl
     @Value("${google.maps.api-key:}")
     private String googleApiKey;
 
+    @Value("${routes.base-url:https://routes.googleapis.com}")
+    private String routesBaseUrl;
+
     @Value("${distance.provider:HAVERSINE}")
     private String distanceProvider;
 
@@ -147,6 +150,10 @@ public class DistanceCalculationServiceImpl
         return dto;
     }
 
+    /**
+     * Road distance and time from Google's Routes API (the current product; the old Distance Matrix API is "legacy").
+     * Asks for the cheapest kind of answer (no live traffic). Any failure makes the caller use the straight-line distance.
+     */
     @Override
     public DistanceTimeDTO calculateByGoogle(
             Double pickupLat,
@@ -155,35 +162,32 @@ public class DistanceCalculationServiceImpl
             Double dropLng
     ) {
 
-        String url =
-                "https://maps.googleapis.com/maps/api/distancematrix/json"
-                        + "?units=metric"
-                        + "&origins=" + pickupLat + "," + pickupLng
-                        + "&destinations=" + dropLat + "," + dropLng
-                        + "&key=" + googleApiKey;
+        Map<String, Object> body = Map.of(
+                "origin", Map.of("location", Map.of("latLng", Map.of("latitude", pickupLat, "longitude", pickupLng))),
+                "destination", Map.of("location", Map.of("latLng", Map.of("latitude", dropLat, "longitude", dropLng))),
+                "travelMode", "DRIVE",
+                "routingPreference", "TRAFFIC_UNAWARE",
+                "units", "METRIC"
+        );
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        headers.set("X-Goog-Api-Key", googleApiKey);
+        headers.set("X-Goog-FieldMask", "routes.distanceMeters,routes.duration");
 
-        Map response =
-                restTemplate.getForObject(url, Map.class);
+        Map response = restTemplate.postForObject(routesBaseUrl + "/directions/v2:computeRoutes", new org.springframework.http.HttpEntity<>(body, headers), Map.class);
 
-        if (response == null || !"OK".equals(response.get("status"))) {
-            throw new RuntimeException("Google distance API failed");
-        }
-
-        List rows = (List) response.get("rows");
-        Map row = (Map) rows.get(0);
-
-        List elements = (List) row.get("elements");
-        Map element = (Map) elements.get(0);
-
-        if (!"OK".equals(element.get("status"))) {
+        List routes = response == null ? null : (List) response.get("routes");
+        if (routes == null || routes.isEmpty()) {
             throw new RuntimeException("Route not found");
         }
-
-        Map distance = (Map) element.get("distance");
-        Map duration = (Map) element.get("duration");
-
-        Number distanceMeter = (Number) distance.get("value");
-        Number durationSecond = (Number) duration.get("value");
+        Map route = (Map) routes.get(0);
+        Number distanceMeter = (Number) route.get("distanceMeters");
+        // the duration comes as text such as "1234s"
+        String durationText = String.valueOf(route.get("duration"));
+        double durationSecond = Double.parseDouble(durationText.replace("s", ""));
+        if (distanceMeter == null) {
+            throw new RuntimeException("Route not found");
+        }
 
         DistanceTimeDTO dto = new DistanceTimeDTO();
 
@@ -194,7 +198,7 @@ public class DistanceCalculationServiceImpl
         );
 
         dto.setEstimatedTimeMinutes(
-                (int) Math.ceil(durationSecond.doubleValue() / 60.0)
+                (int) Math.ceil(durationSecond / 60.0)
         );
 
         return dto;
