@@ -50,6 +50,8 @@ public class PlacesService {
         private String address;
         private Double latitude;
         private Double longitude;
+        /** neighbourhood / district, when the address has one */
+        private String area;
         private String city;
         private String state;
         private String country;
@@ -195,7 +197,8 @@ public class PlacesService {
     private static void fill(Place p, String type, String name) {
         switch (type) {
             case "locality" -> p.setCity(name);
-            case "administrative_area_level_2", "sublocality", "sublocality_level_1" -> { if (p.getCity() == null) p.setCity(name); }
+            case "sublocality", "sublocality_level_1", "neighborhood" -> { if (p.getArea() == null) p.setArea(name); }
+            case "administrative_area_level_2" -> { if (p.getCity() == null) p.setCity(name); }
             case "administrative_area_level_1" -> p.setState(name);
             case "country" -> p.setCountry(name);
             case "postal_code" -> p.setPostalCode(name);
