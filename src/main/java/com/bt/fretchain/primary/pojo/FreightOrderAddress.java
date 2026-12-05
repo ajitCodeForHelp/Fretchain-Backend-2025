@@ -25,7 +25,7 @@ public class FreightOrderAddress extends BaseEntity {
     @Column(name = "address_type", length = 50)
     private String addressType;
 
-    @Column(name = "address_name", length = 100)
+    @Column(name = "address_name", length = 500)
     private String addressName;
 
     @Column(name = "contact_name", length = 100)

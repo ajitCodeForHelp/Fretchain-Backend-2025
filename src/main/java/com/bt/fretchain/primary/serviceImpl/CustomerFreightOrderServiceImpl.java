@@ -1427,17 +1427,22 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         return pricingService.estimate(vehicleCategory, request);
     }
 
+    private static String cut(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+
     private FreightOrderAddress toAddress(
             CustomerFreightOrderDTO.AddressRequest request
     ) {
 
         FreightOrderAddress address = new FreightOrderAddress();
-        address.setAddressType(request.getAddressType());
-        address.setAddressName(request.getAddressName());
-        address.setContactName(request.getContactName());
-        address.setContactNumber(request.getContactNumber());
-        address.setFullAddress(request.getFullAddress());
-        address.setLandmark(request.getLandmark());
+        // text from the phone or from Google can be long: it is cut to the column sizes so it can never fail the whole order
+        address.setAddressType(cut(request.getAddressType(), 50));
+        address.setAddressName(cut(request.getAddressName(), 500));
+        address.setContactName(cut(request.getContactName(), 100));
+        address.setContactNumber(cut(request.getContactNumber(), 20));
+        address.setFullAddress(cut(request.getFullAddress(), 500));
+        address.setLandmark(cut(request.getLandmark(), 255));
         address.setLatitude(request.getLatitude());
         address.setLongitude(request.getLongitude());
 
