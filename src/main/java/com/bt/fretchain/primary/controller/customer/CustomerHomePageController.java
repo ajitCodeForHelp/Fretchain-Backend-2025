@@ -14,6 +14,20 @@ import org.springframework.web.bind.annotation.*;
 public class CustomerHomePageController {
 
     private final CustomerHomePageService customerHomePageService;
+    private final com.bt.fretchain.primary.service.SettingsService settingsService;
+
+    /** Support contacts and legal links, all edited by the admin in Settings (no login needed: guests can read them too). */
+    @GetMapping("/contact")
+    public ResponseEntity<ResponseData> contact() {
+        var p = settingsService.getPlatform();
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("supportEmail", p.getSupportEmail() == null || p.getSupportEmail().isBlank() ? "info@fretchain.co" : p.getSupportEmail());
+        m.put("supportPhone", p.getSupportPhone());
+        m.put("supportWhatsapp", p.getSupportWhatsapp());
+        m.put("privacyPolicyUrl", p.getPrivacyPolicyUrl());
+        m.put("termsConditionUrl", p.getTermsConditionUrl());
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("record.fetched").data(m).build());
+    }
 
     @GetMapping("/banners")
     public ResponseEntity<ResponseData> getBanners() {
