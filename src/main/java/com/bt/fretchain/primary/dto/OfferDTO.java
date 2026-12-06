@@ -35,7 +35,10 @@ public class OfferDTO {
         private Double distanceKm;
         /** Pickup to drop distance. */
         private Double tripKm;
+        /** What the driver earns for the job (an estimate); null when he is paid through a fleet owner. Never the customer's total. */
         private BigDecimal amount;
+        /** Set for a job the customer scheduled for later: when the pickup is due. */
+        private java.time.LocalDateTime pickupAt;
         private Integer itemCount;
         private String paymentMethod;
         private LocalDateTime expiresAt;

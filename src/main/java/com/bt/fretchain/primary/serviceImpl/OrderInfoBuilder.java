@@ -42,6 +42,7 @@ public class OrderInfoBuilder {
     private final FreightOrderDocumentRepository documents;
     private final FreightFinanceService freightFinance;
     private final FreightOrderChargeRepository charges;
+    private final FreightPricingService pricingService;
 
     // ================================================================ freight
 
@@ -58,6 +59,12 @@ public class OrderInfoBuilder {
         add(job, "Pickup", o.getPickupType() == PickupType.NOW || o.getPickupDateTime() == null ? "As soon as possible" : o.getPickupDateTime().format(WHEN));
         if (o.getDistanceKm() != null) add(job, "Distance", o.getDistanceKm() + " km");
         if (o.getEstimatedTimeMinutes() != null) add(job, "Estimated time", o.getEstimatedTimeMinutes() + " min");
+        // waiting beyond the free time is charged to the customer (and counts in the driver's earning), so the driver knows the clock
+        FreightPricingSetting rules = pricingService.rules();
+        if (rules.getPickupFreeMinutes() != null || rules.getDeliveryFreeMinutes() != null) {
+            add(job, "Free waiting", (rules.getPickupFreeMinutes() == null ? 0 : rules.getPickupFreeMinutes()) + " min at pickup, "
+                    + (rules.getDeliveryFreeMinutes() == null ? 0 : rules.getDeliveryFreeMinutes()) + " min at each drop");
+        }
         sections.add(job);
 
         FreightOrderType type = o.getOrderType();

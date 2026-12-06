@@ -47,6 +47,7 @@ public class OfferService {
     private final DriverNotificationService push;
     private final OrderNotifier notifier;
     private final FreightOrderAddressRepository addresses;
+    private final EarningEstimator earnings;
 
     @PersistenceContext
     private EntityManager em;
@@ -462,7 +463,9 @@ public class OfferService {
                 v.setItemCount(drops.size());
             }
             v.setTripKm(o.getDistanceKm());
-            v.setAmount(o.getTotalAmount());
+            // what the driver earns (not what the customer pays); a scheduled job also says when
+            v.setAmount(earnings.freight(o, a.getDriver()));
+            v.setPickupAt(o.getPickupType() == com.bt.fretchain.primary.pojo.enums.PickupType.SCHEDULED ? o.getPickupDateTime() : null);
             if (o.getCustomer() != null) {
                 v.setCustomerName(o.getCustomer().getFullName());
                 v.setCustomerPhone(o.getCustomer().getMobile());
@@ -501,7 +504,7 @@ public class OfferService {
             v.setDropLat(o.getDeliveryLatitude());
             v.setDropLng(o.getDeliveryLongitude());
             v.setTripKm(o.getDistanceKm());
-            v.setAmount(o.getTotalAmount());
+            v.setAmount(earnings.store(o, a.getDriver()));
             v.setItemCount(o.getItems() == null ? null : o.getItems().stream().mapToInt(i -> i.getQuantity() == null ? 1 : i.getQuantity()).sum());
             v.setPaymentMethod(o.getPaymentMethod() == null ? null : o.getPaymentMethod().name());
             v.setCustomerName(o.getContactName());
