@@ -51,7 +51,7 @@ public class DriverOrderService {
     public OfferDTO.View get(Driver driver, String orderUuid) {
         return acceptedFor(driver).stream()
                 .filter(a -> orderUuid.equals(a.getFreightOrder() != null ? a.getFreightOrder().getUuid() : a.getStoreOrder().getUuid()))
-                .findFirst().map(offers::view).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
+                .findFirst().map(a -> offers.withTimeline(offers.view(a), a)).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
     }
 
     /** Orders this driver finished or that ended (newest first). */

@@ -39,6 +39,11 @@ public class OfferDTO {
         private BigDecimal amount;
         /** Set for a job the customer scheduled for later: when the pickup is due. */
         private java.time.LocalDateTime pickupAt;
+        /** When the order was placed, and (once it is over) when it was delivered or ended. */
+        private java.time.LocalDateTime placedAt;
+        private java.time.LocalDateTime finishedAt;
+        /** The steps of the job with their times (filled for the order screen, not for lists). */
+        private java.util.List<TimelineEvent> timeline;
         private Integer itemCount;
         private String paymentMethod;
         private LocalDateTime expiresAt;
@@ -159,5 +164,17 @@ public class OfferDTO {
     public static class Reject {
         @jakarta.validation.constraints.Size(max = 500)
         private String reason;
+    }
+
+    @Getter
+    @Setter
+    public static class TimelineEvent {
+        private String label;
+        private java.time.LocalDateTime at;
+
+        public TimelineEvent(String label, java.time.LocalDateTime at) {
+            this.label = label;
+            this.at = at;
+        }
     }
 }

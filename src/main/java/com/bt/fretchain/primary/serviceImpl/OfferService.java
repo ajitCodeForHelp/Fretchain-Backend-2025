@@ -414,6 +414,87 @@ public class OfferService {
         o.getLogs().add(l);
     }
 
+    /** Dates for the order lists: when it was placed, and when it ended (delivered, cancelled). */
+    private void dates(OfferDTO.View v, OrderDriverAssignment a) {
+        if (a.getFreightOrder() != null) {
+            FreightOrder o = a.getFreightOrder();
+            v.setPlacedAt(o.getCreatedAt());
+            if (!freightOpen(o) && o.getOrderStatus() != null && o.getOrderStatus().ordinal() >= OrderStatus.DELIVERED.ordinal()) {
+                List<FreightOrderStatusLog> logs = freightLogs.findByFreightOrderOrderByStatusTimeAsc(o);
+                for (FreightOrderStatusLog l : logs) {
+                    if (l.getOrderStatus() == o.getOrderStatus() && l.getStatusTime() != null) v.setFinishedAt(l.getStatusTime());
+                }
+                if (v.getFinishedAt() == null) v.setFinishedAt(o.getModifiedAt());
+            }
+        } else if (a.getStoreOrder() != null) {
+            StoreOrder o = a.getStoreOrder();
+            v.setPlacedAt(o.getCreatedAt());
+            if (!o.getStatus().isActive()) {
+                for (StoreOrderStatusLog l : o.getLogs()) {
+                    if (l.getStatus() == o.getStatus() && l.getCreatedAt() != null) v.setFinishedAt(l.getCreatedAt());
+                }
+                if (v.getFinishedAt() == null) v.setFinishedAt(o.getModifiedAt());
+            }
+        }
+    }
+
+    /** The steps of the job with their times, for the order screen. */
+    OfferDTO.View withTimeline(OfferDTO.View v, OrderDriverAssignment a) {
+        List<OfferDTO.TimelineEvent> out = new ArrayList<>();
+        if (a.getFreightOrder() != null) {
+            for (FreightOrderStatusLog l : freightLogs.findByFreightOrderOrderByStatusTimeAsc(a.getFreightOrder())) {
+                if (l.getOrderStatus() == null) continue;
+                String label = freightLabel(l.getOrderStatus());
+                if (label == null) continue;
+                LocalDateTime at = l.getStatusTime() != null ? l.getStatusTime() : l.getCreatedAt();
+                // the same step logged twice in a row (multi drop repeats) is listed once per time it happened
+                out.add(new OfferDTO.TimelineEvent(label, at));
+            }
+        } else if (a.getStoreOrder() != null) {
+            for (StoreOrderStatusLog l : a.getStoreOrder().getLogs()) {
+                if (l.getStatus() == null) continue;
+                out.add(new OfferDTO.TimelineEvent(storeLabel(l.getStatus()), l.getCreatedAt()));
+            }
+        }
+        v.setTimeline(out);
+        return v;
+    }
+
+    private static String freightLabel(OrderStatus s) {
+        return switch (s) {
+            case PLACED -> "Order placed";
+            case DRIVER_REQUESTED -> "Looking for a driver";
+            case DRIVER_ASSIGNED -> "Driver assigned";
+            case ACCEPTED -> "Order accepted";
+            case PICKUP_STARTED -> "On the way to pickup";
+            case PICKUP_ARRIVED -> "At the pickup";
+            case LOADING_STARTED -> "Loading";
+            case LOADING_COMPLETED -> "Loaded";
+            case IN_TRANSIT -> "In transit";
+            case DROP_ARRIVED -> "At the drop";
+            case UNLOADING_STARTED -> "Unloading";
+            case UNLOADING_COMPLETED -> "Unloaded";
+            case DELIVERED -> "Delivered";
+            case CANCELLED_BY_CUSTOMER -> "Cancelled by the customer";
+            case CANCELLED_BY_DRIVER -> "Cancelled by the driver";
+            case CANCELLED_BY_ADMIN -> "Cancelled by Fretchain";
+            default -> null;
+        };
+    }
+
+    private static String storeLabel(StoreOrderStatus s) {
+        return switch (s) {
+            case PLACED -> "Order placed";
+            case ACCEPTED -> "Accepted by the store";
+            case PREPARING -> "Being prepared";
+            case READY -> "Ready for pickup";
+            case OUT_FOR_DELIVERY -> "Picked up, on the way";
+            case DELIVERED -> "Delivered";
+            case REJECTED -> "Rejected by the store";
+            case CANCELLED -> "Cancelled";
+        };
+    }
+
     OfferDTO.View view(OrderDriverAssignment a) {
         OfferDTO.View v = new OfferDTO.View();
         v.setAssignmentUuid(a.getUuid());
@@ -521,6 +602,7 @@ public class OfferService {
             info.fill(v, o);
             if (a.getAssignmentStatus() == DriverAssignmentStatus.ACCEPTED) DriverProgress.fill(v, o);
         }
+        dates(v, a);
         return v;
     }
 }

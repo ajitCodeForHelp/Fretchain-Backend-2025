@@ -18,12 +18,19 @@ public class DriverOrderController {
 
     private final DriverOrderService orders;
     private final OfferService offers;
+    private final com.bt.fretchain.primary.serviceImpl.DriverStatsService stats;
     private final JwtUserDetailsService userDetails;
 
     /** Orders in progress, each with its steps and the next button. */
     @GetMapping("/current")
     public ResponseEntity<ResponseData> current() {
         return ok(offers.currentFor(userDetails.getLoggedInDriver()), "record.list.fetched");
+    }
+
+    /** Today's earnings and delivered orders for the home screen. */
+    @GetMapping("/today")
+    public ResponseEntity<ResponseData> today() {
+        return ok(stats.today(userDetails.getLoggedInDriver()), "record.fetched");
     }
 
     @GetMapping("/history")
