@@ -13,6 +13,7 @@ public class SettingsServiceImpl implements SettingsService {
 
     private final SystemPricingRepository systemPricingRepository;
     private final PlatformSettingRepository platformSettingRepository;
+    private final PlatformInfoService platformInfo;
     @Override
     public SettingsDTO.Pricing getPricing() {
         return toPricingDto(
@@ -79,6 +80,24 @@ public class SettingsServiceImpl implements SettingsService {
         entity.setPlatformMaintenanceMode(request.getPlatformMaintenanceMode());
         entity.setPrivacyPolicyUrl(request.getPrivacyPolicyUrl());
         entity.setTermsConditionUrl(request.getTermsConditionUrl());
+        // these used to be shown on the form but never saved
+        entity.setLogoUrl(request.getLogoUrl());
+        entity.setFaviconUrl(request.getFaviconUrl());
+        entity.setFacebookUrl(request.getFacebookUrl());
+        entity.setInstagramUrl(request.getInstagramUrl());
+        entity.setLinkedinUrl(request.getLinkedinUrl());
+        entity.setYoutubeUrl(request.getYoutubeUrl());
+        entity.setTwitterUrl(request.getTwitterUrl());
+        entity.setWebsiteUrl(request.getWebsiteUrl());
+        entity.setSupportHours(request.getSupportHours());
+        entity.setTaxNumber(request.getTaxNumber());
+        entity.setRegistrationNumber(request.getRegistrationNumber());
+        entity.setCustomerAppUrl(request.getCustomerAppUrl());
+        entity.setDriverAppUrl(request.getDriverAppUrl());
+        entity.setMaintenanceMessage(request.getMaintenanceMessage());
+        entity.setMinCustomerAppVersion(request.getMinCustomerAppVersion());
+        entity.setMinDriverAppVersion(request.getMinDriverAppVersion());
+        platformInfo.evict();
 
         if (entity.getRecordId() == null) {
             entity.setCreatedBy(user.getRecordId());
@@ -124,6 +143,17 @@ public class SettingsServiceImpl implements SettingsService {
         dto.setFacebookUrl(entity.getFacebookUrl());
         dto.setTwitterUrl(entity.getTwitterUrl());
         dto.setLinkedinUrl(entity.getLinkedinUrl());
+        dto.setLogoUrl(entity.getLogoUrl());
+        dto.setFaviconUrl(entity.getFaviconUrl());
+        dto.setWebsiteUrl(entity.getWebsiteUrl());
+        dto.setSupportHours(entity.getSupportHours());
+        dto.setTaxNumber(entity.getTaxNumber());
+        dto.setRegistrationNumber(entity.getRegistrationNumber());
+        dto.setCustomerAppUrl(entity.getCustomerAppUrl());
+        dto.setDriverAppUrl(entity.getDriverAppUrl());
+        dto.setMaintenanceMessage(entity.getMaintenanceMessage());
+        dto.setMinCustomerAppVersion(entity.getMinCustomerAppVersion());
+        dto.setMinDriverAppVersion(entity.getMinDriverAppVersion());
 
         return dto;
     }

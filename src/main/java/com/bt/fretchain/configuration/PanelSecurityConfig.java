@@ -12,10 +12,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class PanelSecurityConfig implements WebMvcConfigurer {
 
     private final PanelAuthorizationInterceptor panelAuthorizationInterceptor;
+    private final MaintenanceInterceptor maintenanceInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(panelAuthorizationInterceptor)
                 .addPathPatterns("/admin/**", "/partner/**");
+        registry.addInterceptor(maintenanceInterceptor)
+                .addPathPatterns("/customer/api/**", "/driver/api/**");
     }
 }

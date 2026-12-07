@@ -63,6 +63,35 @@ public class PlatformSetting extends BaseEntity {
     @Column(name = "twitter_url", length = 1000)
     private String twitterUrl;
 
+    @Column(name = "website_url", length = 500)
+    private String websiteUrl;
+
+    @Column(name = "support_hours", length = 200)
+    private String supportHours;
+
+    /** Company tax number (NIU) and trade register number (RCCM): printed on invoices and receipts. */
+    @Column(name = "tax_number", length = 60)
+    private String taxNumber;
+
+    @Column(name = "registration_number", length = 60)
+    private String registrationNumber;
+
+    @Column(name = "customer_app_url", length = 500)
+    private String customerAppUrl;
+
+    @Column(name = "driver_app_url", length = 500)
+    private String driverAppUrl;
+
+    @Column(name = "maintenance_message", length = 500)
+    private String maintenanceMessage;
+
+    /** Older app versions are asked to update. Empty = no minimum. */
+    @Column(name = "min_customer_app_version", length = 20)
+    private String minCustomerAppVersion;
+
+    @Column(name = "min_driver_app_version", length = 20)
+    private String minDriverAppVersion;
+
 
     /** How shop / food orders are assigned to drivers (default MANUAL). */
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)

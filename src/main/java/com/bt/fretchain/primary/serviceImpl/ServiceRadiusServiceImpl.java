@@ -137,7 +137,7 @@ public class ServiceRadiusServiceImpl implements ServiceRadiusService {
             ServiceRadiusDTO.SaveOrUpdate request
     ) {
         if (request.getRadiusInMeter() != null
-                && request.getRadiusInMeter() <= 0) {
+                && (request.getRadiusInMeter() <= 0 || request.getRadiusInMeter() > 3_000_000L)) {   // up to 3,000 km
 
             throw new BadRequestException("radius.invalid");
         }

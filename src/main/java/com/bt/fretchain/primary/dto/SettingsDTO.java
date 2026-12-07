@@ -44,6 +44,16 @@ public class SettingsDTO {
         private String linkedinUrl;
         private String youtubeUrl;
         private String twitterUrl;
+
+        private String websiteUrl;
+        private String supportHours;
+        private String taxNumber;
+        private String registrationNumber;
+        private String customerAppUrl;
+        private String driverAppUrl;
+        private String maintenanceMessage;
+        private String minCustomerAppVersion;
+        private String minDriverAppVersion;
     }
 
     @Getter
