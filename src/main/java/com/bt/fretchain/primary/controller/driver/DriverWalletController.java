@@ -27,6 +27,8 @@ public class DriverWalletController {
 
     private Wallet wallet() {
         Driver d = userDetails.getLoggedInDriver();
+        // a fleet owner's driver is paid by the owner: no wallet is made for him (his record is /driver/api/pay)
+        if (d.getVendor() != null) throw new com.bt.fretchain.exception.ForbiddenException("access.denied");
         return wallets.wallet(WalletOwnerType.DRIVER, d.getRecordId(), d.getUuid(), d.getFullName());
     }
 
