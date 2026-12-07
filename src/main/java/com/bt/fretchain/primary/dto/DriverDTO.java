@@ -169,6 +169,9 @@ public class DriverDTO {
         private String vehicleUuid;
 
         private String vendorUuid;
+
+        /** INDEPENDENT (no fleet owner) or FLEET (works for a fleet owner). */
+        private String driverKind;
     }
 
     @Getter

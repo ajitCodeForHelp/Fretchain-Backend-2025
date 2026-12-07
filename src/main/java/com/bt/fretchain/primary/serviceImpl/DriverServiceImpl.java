@@ -575,6 +575,12 @@ public class DriverServiceImpl implements DriverService {
                     predicates.add(cb.equal(root.get("vehicle").get("uuid"), vehicleUuid));
                 }
 
+                if ("INDEPENDENT".equalsIgnoreCase(request.getFilters().getDriverKind())) {
+                    predicates.add(cb.isNull(root.get("vendor")));
+                } else if ("FLEET".equalsIgnoreCase(request.getFilters().getDriverKind())) {
+                    predicates.add(cb.isNotNull(root.get("vendor")));
+                }
+
                 if (request.getFilters().getVendorUuid() != null
                         && !request.getFilters().getVendorUuid().isBlank()) {
                     predicates.add(cb.equal(root.get("vendor").get("uuid"), request.getFilters().getVendorUuid()));
