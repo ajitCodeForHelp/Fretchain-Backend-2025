@@ -35,6 +35,7 @@ public class StoreFinanceService {
     private final WalletService wallets;
     private final DispatchService dispatch;
     private final VendorMasterRepository vendorRepository;
+    private final FleetDriverLedgerService fleetLedger;
 
     // ---------------------------------------------------------------- pricing
 
@@ -190,6 +191,10 @@ public class StoreFinanceService {
         f.setSettled(true);
         f.setSettledAt(LocalDateTime.now());
         financials.save(f);
+        if (driver != null && driver.getVendor() != null) {
+            fleetLedger.onTripSettled(driver, "STORE", o.getUuid(), o.getOrderNumber(), f.getDeliveryEarning(),
+                    o.getPaymentMethod() != StorePaymentMethod.WALLET ? cash : BigDecimal.ZERO);
+        }
         log.info("Settled store order {}: store {} + delivery {} ({}), commissions {} + {}, VAT {}", o.getOrderNumber(),
                 f.getStoreEarning(), f.getDeliveryEarning(), provider, f.getItemCommission(), f.getDeliveryCommission(), f.getVatAmount());
     }

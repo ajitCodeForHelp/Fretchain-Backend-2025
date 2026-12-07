@@ -44,6 +44,7 @@ public class FreightFinanceService {
     private final WalletService wallets;
     private final PaymentMethodService paymentMethods;
     private final FreightCouponService coupons;
+    private final FleetDriverLedgerService fleetLedger;
 
     /** What waiting cost at each place, from the measured times. */
     public record Waiting(int pickupMinutes, BigDecimal pickupCharge, int deliveryMinutes, BigDecimal deliveryCharge, BigDecimal vat) {
@@ -234,6 +235,10 @@ public class FreightFinanceService {
         f.setSettled(true);
         f.setSettledAt(LocalDateTime.now());
         financials.save(f);
+        if (driver != null && driver.getVendor() != null) {
+            fleetLedger.onTripSettled(driver, "FREIGHT", o.getUuid(), o.getOrderNumber(), split.earning(),
+                    o.getPaymentMethod() != StorePaymentMethod.WALLET ? cash : BigDecimal.ZERO);
+        }
         log.info("Settled freight order {}: provider {} ({}), commission {}, VAT {}, insurance {}", o.getOrderNumber(), split.earning(), provider, split.commission(), vat, insurance);
     }
 
