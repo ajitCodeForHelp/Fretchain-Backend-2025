@@ -1,0 +1,475 @@
+{
+    "info": {
+        "name": "eMitra - DSAP Integration APIs",
+        "description": "DSAP status-check APIs (services 13441, 13440, 13439, 13450). Run \"Token Generation\" first; it stores the access token in {{accessToken}}.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "1. Token Generation",
+            "item": [
+                {
+                    "name": "1.1 Token Generation",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const r = pm.response.json();",
+                                    "if (r && r.data && r.data.access_token) {",
+                                    "    pm.collectionVariables.set(\"accessToken\", r.data.access_token);",
+                                    "}",
+                                    "pm.test(\"Token generated\", () => pm.expect(r.data.access_token).to.be.a(\"string\"));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"cleintId\": \"{{clientId}}\",\n    \"clientSecret\": \"{{clientSecret}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{tokenUrl}}",
+                            "host": [
+                                "{{tokenUrl}}"
+                            ],
+                            "path": []
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "2. Scooty Scheme Status Check",
+            "item": [
+                {
+                    "name": "2.1 Get Scooty Application Status (Service 13441)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{accessToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"DSAP/SCTYJNA/2026/102392\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/getScootyApplicationStatus",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "getScootyApplicationStatus"
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "name": "Success",
+                            "originalRequest": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{accessToken}}"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"DSAP/SCTYJNA/2026/102392\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{baseUrl}}/getScootyApplicationStatus",
+                                    "host": [
+                                        "{{baseUrl}}"
+                                    ],
+                                    "path": [
+                                        "getScootyApplicationStatus"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"statusCode\": 200,\n    \"statusMessage\": \"Success\",\n    \"statusMessageHin\": \"सफल\",\n    \"data\": {\n        \"Success\": true,\n        \"Message\": \"Success\",\n        \"ApplicationNumber\": \"DSAP/SCTYJNA/2026/102392\",\n        \"ApplicantName\": \"GUDIYA\",\n        \"ApplicationStatus\": \"Objection by DLO\"\n    }\n}"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "3. Vishesh Yogyajan Sukhad Dampatya Jeevan Yojana Status Check",
+            "item": [
+                {
+                    "name": "3.1 Get Sukhad Dampatya Application Status (Service 13440)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{accessToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"<APPLICATION_NUMBER>\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/getSukahdDamptayaApplicationStatus",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "getSukahdDamptayaApplicationStatus"
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "name": "Success",
+                            "originalRequest": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{accessToken}}"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"<APPLICATION_NUMBER>\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{baseUrl}}/getSukahdDamptayaApplicationStatus",
+                                    "host": [
+                                        "{{baseUrl}}"
+                                    ],
+                                    "path": [
+                                        "getSukahdDamptayaApplicationStatus"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"statusCode\": 200,\n    \"statusMessage\": \"Success\",\n    \"statusMessageHin\": \"सफल\",\n    \"data\": {\n        \"success\": true,\n        \"data\": {\n            \"applicationNumber\": \"<APPLICATION_NUMBER>\",\n            \"applicantName\": \"<APPLICANT_NAME>\",\n            \"applicationStatus\": \"<APPLICATION_STATUS>\"\n        }\n    }\n}"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "4. Mukhyamantri Vishesh Yogyajan Swarojgar Yojana Status Check",
+            "item": [
+                {
+                    "name": "4.1 Get Swarojgar Application Status (Service 13439)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{accessToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"DSAP/MVYSY/0012394/2026\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/getSwarojgarApplicationStatus",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "getSwarojgarApplicationStatus"
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "name": "Success",
+                            "originalRequest": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{accessToken}}"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"searchType\": \"APP\",\n    \"searchValue1\": \"DSAP/MVYSY/0012394/2026\",\n    \"searchValue2\": \"\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{baseUrl}}/getSwarojgarApplicationStatus",
+                                    "host": [
+                                        "{{baseUrl}}"
+                                    ],
+                                    "path": [
+                                        "getSwarojgarApplicationStatus"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"statusCode\": 200,\n    \"statusMessage\": \"Success\",\n    \"statusMessageHin\": \"सफल\",\n    \"data\": {\n        \"success\": true,\n        \"data\": {\n            \"applicationNumber\": \"DSAP/MVYSY/0012394/2026\",\n            \"applicantName\": \"GOKULCHANDR\",\n            \"applicationStatus\": \"Application Rollback\"\n        }\n    }\n}"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "5. Silicosis Application Status",
+            "item": [
+                {
+                    "name": "5.1 Get Silicosis Application Status (Service 13450)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Status code is 200\", () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{accessToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"registrationNo\": \"2100153798\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/getDsapSilicosisApplicationStatus",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "getDsapSilicosisApplicationStatus"
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "name": "Success",
+                            "originalRequest": {
+                                "method": "POST",
+                                "header": [
+                                    {
+                                        "key": "Authorization",
+                                        "value": "Bearer {{accessToken}}"
+                                    },
+                                    {
+                                        "key": "Content-Type",
+                                        "value": "application/json"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "raw": "{\n    \"registrationNo\": \"2100153798\",\n    \"ssoId\": \"{{ssoId}}\",\n    \"userSsoId\": \"{{userSsoId}}\",\n    \"merchantCode\": \"{{merchantCode}}\",\n    \"macAddress\": \"\"\n}",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    }
+                                },
+                                "url": {
+                                    "raw": "{{baseUrl}}/getDsapSilicosisApplicationStatus",
+                                    "host": [
+                                        "{{baseUrl}}"
+                                    ],
+                                    "path": [
+                                        "getDsapSilicosisApplicationStatus"
+                                    ]
+                                }
+                            },
+                            "status": "OK",
+                            "code": 200,
+                            "_postman_previewlanguage": "json",
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n    \"statusCode\": 200,\n    \"statusMessage\": \"Success\",\n    \"statusMessageHin\": \"सफल\",\n    \"data\": {\n        \"Message\": \"Data Retrived\",\n        \"IsSuccess\": true,\n        \"TotalRecordsCount\": 1,\n        \"Data\": [\n            {\n                \"RegistrationNo\": \"2100153798\",\n                \"PatientName\": \"Khuma Ram\",\n                \"PatientNameHindi\": \"खुमा राम\",\n                \"FatherName\": \"Ganpat Ram\",\n                \"FatherNameHindi\": \"गणपत राम\",\n                \"SpouseName\": \"Lada Devi\",\n                \"SpouseNameHindi\": \"लाडा देवी\",\n                \"Age\": 64,\n                \"RegistrationDate\": \"09/09/2021\",\n                \"CurrentStatus\": \"Payment Done for Silicosis Alive Assistance on Old Silicosis Portal\"\n            }\n        ]\n    }\n}"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "https://emitrauat.rajasthan.gov.in/sit1/webServicesRepository3/services/v3/dsap"
+        },
+        {
+            "key": "tokenUrl",
+            "value": "https://emitrauat.rajasthan.gov.in/sit1/oauth/merchant/token"
+        },
+        {
+            "key": "clientId",
+            "value": "WHATSAPP"
+        },
+        {
+            "key": "clientSecret",
+            "value": "<CLIENTSECRET>"
+        },
+        {
+            "key": "accessToken",
+            "value": ""
+        },
+        {
+            "key": "merchantCode",
+            "value": "WHATSAPP"
+        },
+        {
+            "key": "ssoId",
+            "value": "8209165015"
+        },
+        {
+            "key": "userSsoId",
+            "value": "<USER_SSO_ID>"
+        }
+    ]
+}
