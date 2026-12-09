@@ -153,7 +153,17 @@ public class StoreOrderService {
         }
         q.setDiscountAmount(discount);
         q.setVatPercent(finance.vatPercent());
-        q.setVatAmount(finance.vat(subtotal, q.getDeliveryFee()));
+        // VAT by item category: each category carries its own rate (set by the admin on the global category); an item whose category has
+        // none follows the platform rule (the "VAT on items" switch). The delivery fee always carries the platform VAT.
+        BigDecimal vatRate = finance.vatPercent();
+        boolean vatOnItems = finance.vatOnItems();
+        BigDecimal itemVat = BigDecimal.ZERO;
+        for (ResolvedLine rl : r.lines) {
+            BigDecimal rate = categoryTax(rl);
+            if (rate == null) rate = vatOnItems ? vatRate : BigDecimal.ZERO;
+            itemVat = itemVat.add(com.bt.fretchain.primary.finance.FinanceCalculator.percentOf(rl.line.getLineTotal(), rate));
+        }
+        q.setVatAmount(itemVat.add(com.bt.fretchain.primary.finance.FinanceCalculator.percentOf(q.getDeliveryFee(), vatRate)));
         q.setTotalAmount(subtotal.add(q.getDeliveryFee()).add(q.getVatAmount()).subtract(discount).max(BigDecimal.ZERO));
         // ---- wallet: the balance is shown always; it is used only when the customer asks
         BigDecimal balance = walletBalanceOf(customer);
@@ -162,6 +172,15 @@ public class StoreOrderService {
         q.setPayOnDelivery(q.getTotalAmount().subtract(q.getWalletApplied()));
         q.setCanPlace(q.getIssues().isEmpty() && !r.lines.isEmpty());
         return r;
+    }
+
+    /** The VAT % of the item's category, or null when the category has none. */
+    private static BigDecimal categoryTax(ResolvedLine rl) {
+        try {
+            if (rl.shopItem != null && rl.shopItem.getCategory() != null && rl.shopItem.getCategory().getGlobalCategory() != null) return rl.shopItem.getCategory().getGlobalCategory().getTaxPercent();
+            if (rl.restaurantItem != null && rl.restaurantItem.getCategory() != null && rl.restaurantItem.getCategory().getGlobalCategory() != null) return rl.restaurantItem.getCategory().getGlobalCategory().getTaxPercent();
+        } catch (Exception e) { /* a lazy link that cannot be read: the platform rule applies */ }
+        return null;
     }
 
     /** Whole francs the customer can spend now (a wallet that owes cash counts as zero). Only reads: a quote never creates a wallet. */

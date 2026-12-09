@@ -20,6 +20,7 @@ public class PlatformInfoService {
     private static final String DEFAULT_SUPPORT_EMAIL = "info@fretchain.co";
 
     private final PlatformSettingRepository repo;
+    private final FinanceSettingService financeSettings;
     private volatile PlatformSetting cached;
     private volatile long loadedAt;
 
@@ -60,6 +61,10 @@ public class PlatformInfoService {
         m.put("twitterUrl", p.getTwitterUrl());
         m.put("customerAppUrl", p.getCustomerAppUrl());
         m.put("driverAppUrl", p.getDriverAppUrl());
+        // shop and food delivery is priced from the vehicle category chosen in Finance rules and the distance: the fee is known at checkout
+        boolean byDistance = false;
+        try { byDistance = financeSettings.current().getStoreDeliveryCategory() != null; } catch (Exception e) { /* settings not created yet */ }
+        m.put("storeDeliveryByDistance", byDistance);
         m.put("maintenance", maintenance());
         m.put("maintenanceMessage", p.getMaintenanceMessage());
         m.put("minCustomerAppVersion", p.getMinCustomerAppVersion());

@@ -38,6 +38,11 @@ public class ShopGlobalCategory extends BaseEntity {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    /** VAT % on the items of this category (e.g. 0 for basic food, 19.25 for most goods). Empty = the platform VAT rule decides. */
+    @Column(name = "tax_percent", precision = 5, scale = 2)
+    private java.math.BigDecimal taxPercent;
+
+
     @Column(name = "display_order", nullable = false)
     private Integer displayOrder = 0;
 }

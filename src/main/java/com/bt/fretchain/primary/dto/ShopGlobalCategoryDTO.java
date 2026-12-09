@@ -22,6 +22,10 @@ public class ShopGlobalCategoryDTO {
         private String descriptionFr;
         private String imageUrl;
         private Integer displayOrder = 0;
+
+        @jakarta.validation.constraints.DecimalMin("0")
+        @jakarta.validation.constraints.DecimalMax("100")
+        private java.math.BigDecimal taxPercent;
     }
 
     @Getter
@@ -34,6 +38,7 @@ public class ShopGlobalCategoryDTO {
         private String descriptionFr;
         private String imageUrl;
         private Integer displayOrder;
+        private java.math.BigDecimal taxPercent;
         private Boolean active;
         private Boolean deleted;
     }

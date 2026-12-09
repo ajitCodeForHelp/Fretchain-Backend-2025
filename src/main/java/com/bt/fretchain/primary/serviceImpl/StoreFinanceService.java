@@ -58,6 +58,11 @@ public class StoreFinanceService {
     }
 
     @Transactional(readOnly = true)
+    public boolean vatOnItems() {
+        return Boolean.TRUE.equals(settings.current().getVatOnItems());
+    }
+
+    @Transactional(readOnly = true)
     public BigDecimal vat(BigDecimal itemTotal, BigDecimal deliveryFee) {
         return FinanceCalculator.vat(itemTotal, deliveryFee, settings.vatPercent(), Boolean.TRUE.equals(settings.current().getVatOnItems()));
     }
