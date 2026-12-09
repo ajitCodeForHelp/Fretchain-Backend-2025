@@ -478,6 +478,7 @@ public class FreightTripService {
             m.put("orderNumber", t.getOrderNumber());
             m.put("tripNo", t.getTripNo());
             m.put("status", t.getOrderStatus().name());
+            m.put("statusLabel", CustomerFreightTrackService.label(t.getOrderStatus(), 0, 1));
             m.put("totalAmount", t.getTotalAmount());
             m.put("vehicleCategory", t.getVehicleCategory() == null ? null : t.getVehicleCategory().getNameEn());
             m.put("driverName", t.getDriver() == null ? null : t.getDriver().getFullName());

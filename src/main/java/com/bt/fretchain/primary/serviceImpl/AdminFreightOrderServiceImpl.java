@@ -267,6 +267,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
     }
 
     private static boolean assignable(FreightOrder o) {
+        if (o.isTripParent()) return false;             // the trips get the drivers, not the order that holds them
         return o.getOrderStatus() == OrderStatus.PLACED || o.getOrderStatus() == OrderStatus.DRIVER_REQUESTED
                 || o.getOrderStatus() == OrderStatus.DRIVER_ASSIGNED;
     }
