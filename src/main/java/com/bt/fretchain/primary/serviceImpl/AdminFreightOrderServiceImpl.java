@@ -36,6 +36,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
     private final FreightOrderAddressRepository freightOrderAddressRepository;
 
     private final FreightOrderPricingRepository freightOrderPricingRepository;
+    private final com.bt.fretchain.primary.repository.OrderFinancialRepository orderFinancialRepository;
 
     private final FreightPricingService pricingService;
 
@@ -119,6 +120,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         mapVehicleCategory(order, response);
         mapAddresses(order, response);
         mapPricing(order, response);
+        mapMoney(order, response);
         mapDocuments(order, response);
         mapOrderTypeDetail(order, response);
         mapStatusLogs(order, response);
@@ -363,6 +365,46 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         response.setDropAddresses(drops);
     }
 
+    /** Payment and the split of the money, for the admin to cross-check an order. */
+    private void mapMoney(FreightOrder order, AdminFreightOrderDTO.DetailResponse response) {
+        java.util.Map<String, Object> pay = new java.util.LinkedHashMap<>();
+        java.math.BigDecimal total = order.getTotalAmount() == null ? java.math.BigDecimal.ZERO : order.getTotalAmount();
+        java.math.BigDecimal wallet = order.getWalletPaid() == null ? java.math.BigDecimal.ZERO : order.getWalletPaid();
+        pay.put("paymentMethod", order.getPaymentMethod() == null ? null : order.getPaymentMethod().name());
+        pay.put("total", total);
+        pay.put("walletPaid", wallet);
+        pay.put("cashToCollect", total.subtract(wallet).max(java.math.BigDecimal.ZERO));
+        pay.put("couponCode", order.getCouponCode());
+        pay.put("discount", order.getDiscountAmount());
+        response.setPayment(pay);
+
+        var f = orderFinancialRepository.findByOrderTypeAndOrderUuid("FREIGHT", order.getUuid()).orElse(null);
+        if (f == null) return;
+        java.util.List<CustomerFreightOrderDTO.ChargeLine> lines = pricingService.lines(order);
+        java.math.BigDecimal base = java.math.BigDecimal.ZERO, insurance = java.math.BigDecimal.ZERO;
+        for (var l : lines) {
+            if ("INSURANCE".equals(l.getCode())) insurance = insurance.add(l.getAmount());
+            else if (!"COUPON".equals(l.getCode()) && l.isTaxable()) base = base.add(l.getAmount());
+        }
+        boolean settled = Boolean.TRUE.equals(f.getSettled());
+        java.math.BigDecimal pct = settled && f.getDeliveryCommissionPercent() != null ? f.getDeliveryCommissionPercent()
+                : (f.getFreightCommissionPercent() == null ? java.math.BigDecimal.ZERO : f.getFreightCommissionPercent());
+        var split = com.bt.fretchain.primary.finance.FinanceCalculator.deliverySplit(settled ? f.getDeliveryFee() : base, pct);
+        java.util.Map<String, Object> st = new java.util.LinkedHashMap<>();
+        st.put("settled", settled);
+        st.put("provider", f.getDeliveryProvider() == null ? (order.getDriver() == null ? null : (order.getDriver().getVendor() == null ? "INDEPENDENT_DRIVER" : "FLEET_OWNER")) : f.getDeliveryProvider().name());
+        st.put("commissionPercent", pct);
+        st.put("commissionableAmount", settled ? f.getDeliveryFee() : base);
+        st.put("commission", settled ? f.getDeliveryCommission() : split.commission());
+        st.put("earning", settled ? f.getDeliveryEarning() : split.earning());
+        st.put("vat", settled ? f.getVatAmount() : total.subtract(base).subtract(insurance).add(order.getDiscountAmount() == null ? java.math.BigDecimal.ZERO : order.getDiscountAmount()).max(java.math.BigDecimal.ZERO));
+        st.put("insurance", insurance);
+        st.put("couponCostBorneByFretchain", f.getCouponPlatformBorne());
+        st.put("cashCollected", f.getCashCollected());
+        st.put("settledAt", f.getSettledAt());
+        response.setSettlement(st);
+    }
+
     private void mapPricing(
             FreightOrder order,
             AdminFreightOrderDTO.DetailResponse response
@@ -507,6 +549,10 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                     dto.setCraneNeeded(detail.getCraneNeeded());
                     dto.setTrolleyNeeded(detail.getTrolleyNeeded());
                     dto.setManualLaborRequired(detail.getManualLaborRequired());
+                    dto.setCargoValue(detail.getCargoValue());
+                    dto.setForkliftHours(detail.getForkliftHours());
+                    dto.setCraneHours(detail.getCraneHours());
+                    dto.setTrolleyHours(detail.getTrolleyHours());
 
                     response.setBreakBulkDetail(dto);
                 });
@@ -534,6 +580,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                     dto.setExpressDelivery(detail.getExpressDelivery());
                     dto.setSameDay(detail.getSameDay());
                     dto.setScheduledDeliveryTime(detail.getScheduledDeliveryTime());
+                    dto.setParcelSize(detail.getParcelSize());
 
                     response.setParcelDetail(dto);
                 });
@@ -563,6 +610,9 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                     dto.setDeliveryInstructions(detail.getDeliveryInstructions());
                     dto.setNumberOfTrucksNeeded(detail.getNumberOfTrucksNeeded());
                     dto.setEstimatedNumberOfTrips(detail.getEstimatedNumberOfTrips());
+                    dto.setDeliverySiteAccessibility(detail.getDeliverySiteAccessibility());
+                    dto.setLoadingMethod(detail.getLoadingMethod());
+                    dto.setUnloadingMethod(detail.getUnloadingMethod());
 
                     response.setBulkMaterialDetail(dto);
                 });
@@ -672,6 +722,24 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                                 )
                         )
                 );
+            }
+
+            // drafts are customers' unfinished forms, not orders: they have their own section and never appear in the others
+            String stage = request.getFilters() == null || request.getFilters().getStage() == null ? "ALL" : request.getFilters().getStage().toUpperCase();
+            boolean statusPicked = request.getFilters() != null && request.getFilters().getOrderStatus() != null;
+            if (!statusPicked) {
+                java.util.List<com.bt.fretchain.primary.pojo.enums.OrderStatus> in = switch (stage) {
+                    case "DRAFT" -> java.util.List.of(com.bt.fretchain.primary.pojo.enums.OrderStatus.DRAFT, com.bt.fretchain.primary.pojo.enums.OrderStatus.SAVED);
+                    case "DELIVERED" -> java.util.List.of(com.bt.fretchain.primary.pojo.enums.OrderStatus.DELIVERED);
+                    case "CANCELLED" -> java.util.List.of(com.bt.fretchain.primary.pojo.enums.OrderStatus.CANCELLED_BY_CUSTOMER, com.bt.fretchain.primary.pojo.enums.OrderStatus.CANCELLED_BY_DRIVER, com.bt.fretchain.primary.pojo.enums.OrderStatus.CANCELLED_BY_ADMIN);
+                    case "ACTIVE" -> java.util.List.of(com.bt.fretchain.primary.pojo.enums.OrderStatus.PLACED, com.bt.fretchain.primary.pojo.enums.OrderStatus.DRIVER_REQUESTED, com.bt.fretchain.primary.pojo.enums.OrderStatus.DRIVER_ASSIGNED,
+                            com.bt.fretchain.primary.pojo.enums.OrderStatus.ACCEPTED, com.bt.fretchain.primary.pojo.enums.OrderStatus.PICKUP_STARTED, com.bt.fretchain.primary.pojo.enums.OrderStatus.PICKUP_ARRIVED,
+                            com.bt.fretchain.primary.pojo.enums.OrderStatus.LOADING_STARTED, com.bt.fretchain.primary.pojo.enums.OrderStatus.LOADING_COMPLETED, com.bt.fretchain.primary.pojo.enums.OrderStatus.IN_TRANSIT,
+                            com.bt.fretchain.primary.pojo.enums.OrderStatus.DROP_ARRIVED, com.bt.fretchain.primary.pojo.enums.OrderStatus.UNLOADING_STARTED, com.bt.fretchain.primary.pojo.enums.OrderStatus.UNLOADING_COMPLETED);
+                    default -> null;
+                };
+                if (in != null) predicates.add(root.get("orderStatus").in(in));
+                else predicates.add(cb.not(root.get("orderStatus").in(com.bt.fretchain.primary.pojo.enums.OrderStatus.DRAFT, com.bt.fretchain.primary.pojo.enums.OrderStatus.SAVED)));
             }
 
             if (request.getFilters() != null) {

@@ -88,7 +88,12 @@ public class CustomerFreightTrackService {
         t.setDistanceKm(o.getDistanceKm());
         if (o.getDriver() != null) t.setDriverPhotoUrl(o.getDriver().getProfileImageUrl());
         t.setSteps(steps(o));
+        String previous = null;
         for (FreightOrderStatusLog l : logs.findByFreightOrderOrderByStatusTimeAsc(o)) {
+            // a line that only repeats the current status (a driver was offered the job, declined, ran out of time) is internal:
+            // the customer sees each step once
+            if (l.getOrderStatus().name().equals(previous)) continue;
+            previous = l.getOrderStatus().name();
             Event e = new Event();
             e.setStatus(l.getOrderStatus().name());
             e.setLabel(label(l.getOrderStatus(), 0, 1));

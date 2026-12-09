@@ -447,12 +447,19 @@ public class OfferService {
                 String label = freightLabel(l.getOrderStatus());
                 if (label == null) continue;
                 LocalDateTime at = l.getStatusTime() != null ? l.getStatusTime() : l.getCreatedAt();
-                // the same step logged twice in a row (multi drop repeats) is listed once per time it happened
+                // a line that only repeats the current step with an internal note (job offered, declined ...) is not a new step
+                String note = l.getRemarks();
+                boolean internal = note != null && (note.startsWith("Offered") || note.startsWith("Driver:") || note.contains("declined")
+                        || note.contains("in time") || note.startsWith("Replaced") || note.startsWith("Scheduled for"));
+                if (internal && !out.isEmpty() && out.get(out.size() - 1).getLabel().equals(label)) continue;
                 out.add(new OfferDTO.TimelineEvent(label, at));
             }
         } else if (a.getStoreOrder() != null) {
+            StoreOrderStatus prev = null;
             for (StoreOrderStatusLog l : a.getStoreOrder().getLogs()) {
                 if (l.getStatus() == null) continue;
+                if (l.getStatus() == prev) continue;     // offers and declines repeat the current status: one step is listed once
+                prev = l.getStatus();
                 out.add(new OfferDTO.TimelineEvent(storeLabel(l.getStatus()), l.getCreatedAt()));
             }
         }

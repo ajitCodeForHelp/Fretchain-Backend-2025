@@ -30,6 +30,9 @@ public class AdminFreightOrderDTO {
 
         private OrderStatus orderStatus;
 
+        /** ACTIVE (placed .. unloading), DELIVERED, CANCELLED, DRAFT, or ALL / empty = every order that was placed (drafts are never mixed in). */
+        private String stage;
+
         private FreightOrderType orderType;
 
         private String categoryUuid;
@@ -184,6 +187,12 @@ public class AdminFreightOrderDTO {
         private CustomerFreightOrderDTO.BulkMaterialDetailRequest bulkMaterialDetail;
 
         private CustomerFreightOrderDTO.EstimateResponse pricing;
+
+        /** How the customer paid and what is still to collect, with the coupon. */
+        private java.util.Map<String, Object> payment;
+
+        /** Who gets what: commission, the driver's or fleet owner's earning, VAT, insurance (expected until the order is delivered). */
+        private java.util.Map<String, Object> settlement;
 
         private List<CustomerFreightOrderDTO.DocumentRequest> documents;
 

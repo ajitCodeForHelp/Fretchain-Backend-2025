@@ -197,6 +197,8 @@ public class StoreOrderDTO {
     @Getter
     @Setter
     public static class TimelineEntry {
+        /** true when this line only repeats the previous status with a note (a driver offer, decline ...): the customer app hides it. */
+        private boolean repeat;
         private StoreOrderStatus status;
         private String note;
         private LocalDateTime at;

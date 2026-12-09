@@ -601,8 +601,11 @@ public class StoreOrderService {
         d.setEstimatedMinutes(o.getEstimatedMinutes());
         d.setDistanceKm(o.getDistanceKm());
         d.setCreatedAt(o.getCreatedAt());
+        StoreOrderStatus prevStatus = null;
         for (StoreOrderStatusLog l : o.getLogs()) {
             TimelineEntry t = new TimelineEntry();
+            t.setRepeat(l.getStatus() == prevStatus);
+            prevStatus = l.getStatus();
             t.setStatus(l.getStatus());
             t.setNote(l.getNote());
             t.setAt(l.getCreatedAt());
