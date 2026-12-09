@@ -26,6 +26,10 @@ public interface DriverRepository extends
     Optional<Driver> findFirstByVehicle_RecordIdAndDeletedFalse(Long vehicleId);
 
     long countByVendor_UuidAndDeletedFalse(String vendorUuid);
+
+    /** Vehicles that already belong to a driver. */
+    @org.springframework.data.jpa.repository.Query("select d.vehicle.recordId from Driver d where d.vehicle is not null and d.deleted = false")
+    java.util.List<Long> assignedVehicleIds();
     List<AvailableDriverResponse> getAvailableDriversForOrder(
             Long orderId
     );

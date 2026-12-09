@@ -37,6 +37,8 @@ public interface VehicleService {
     /** Active records of one vendor (blank = all). */
     List<KeyValueDto> getKeyValueList(String vendorUuid);
 
+    List<KeyValueDto> assignable(String vendorUuid, boolean platformOnly, String currentVehicleUuid);
+
     /** Approve / reject (reason required) / back to pending. */
     VehicleDTO.Detail review(String uuid, com.bt.fretchain.primary.pojo.enums.DriverVerificationStatus status, String reason, SystemUser user);
 

@@ -31,6 +31,7 @@ import java.util.List;
 public class VehicleServiceImpl implements VehicleService {
 
     private final VehicleRepository vehicleRepository;
+    private final com.bt.fretchain.primary.repository.DriverRepository driverRepository;
     private final VehicleCategoryRepository vehicleCategoryRepository;
     private final SystemUserRepository systemUserRepository;
     private final VehicleMapper vehicleMapper;
@@ -153,6 +154,21 @@ public class VehicleServiceImpl implements VehicleService {
         return vehicleRepository
                 .findByVendor_UuidAndActiveTrueAndDeletedFalseOrderByVehicleNumberAsc(vendorUuid)
                 .stream()
+                .map(v -> new KeyValueDto(v.getUuid(), v.getVehicleNumber()))
+                .toList();
+    }
+
+    /**
+     * Vehicles a driver can be given: those of the chosen fleet owner, or (platformOnly) the platform's own vehicles with no owner,
+     * that no other driver has yet. The driver's current vehicle stays in the list so editing him does not lose it.
+     */
+    @Override
+    public List<KeyValueDto> assignable(String vendorUuid, boolean platformOnly, String currentVehicleUuid) {
+        java.util.Set<Long> taken = new java.util.HashSet<>(driverRepository.assignedVehicleIds());
+        return vehicleRepository.findByActiveTrueAndDeletedFalseOrderByVehicleNumberAsc().stream()
+                .filter(v -> platformOnly ? v.getVendor() == null
+                        : (vendorUuid != null && !vendorUuid.isBlank() && v.getVendor() != null && vendorUuid.equals(v.getVendor().getUuid())))
+                .filter(v -> !taken.contains(v.getRecordId()) || v.getUuid().equals(currentVehicleUuid))
                 .map(v -> new KeyValueDto(v.getUuid(), v.getVehicleNumber()))
                 .toList();
     }

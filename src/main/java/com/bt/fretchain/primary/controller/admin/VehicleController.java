@@ -115,6 +115,17 @@ public class VehicleController extends _BaseController {
                 .data(vehicleService.review(uuid, req.getStatus(), req.getReason(), getLoggedInUser())).build());
     }
 
+    /** The vehicles a driver form may offer: the chosen fleet owner's, or (no owner) the platform's own; ones already taken are left out. */
+    @GetMapping("/assignable")
+    public ResponseEntity<ResponseData> assignable(
+            @RequestParam(required = false) String vendorUuid,
+            @RequestParam(required = false) String currentVehicleUuid
+    ) {
+        boolean platformOnly = vendorUuid == null || vendorUuid.isBlank();
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("record.dropdown.fetched")
+                .data(vehicleService.assignable(vendorUuid, platformOnly, currentVehicleUuid)).build());
+    }
+
     @GetMapping("/list-in-key-value")
     public ResponseEntity<ResponseData> listInKeyValue(
             @RequestParam(required = false) String vendorUuid
