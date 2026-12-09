@@ -45,7 +45,7 @@ public enum PlatformActivity {
         VENDOR("vendor"),
         SHOP("shop", "shop-global-category", "shop-category", "shop-subcategory", "shop-item"),
         RESTAURANT("restaurant", "restaurant-global-category", "restaurant-category", "restaurant-subcategory", "restaurant-item"),
-        SETTING("settings", "service-radius"),
+        SETTING("settings", "service-radius", "cms-page"),
         ADMIN_ROLE("admin-role"),
         ADMIN_STAFF("admin-staff");
 
