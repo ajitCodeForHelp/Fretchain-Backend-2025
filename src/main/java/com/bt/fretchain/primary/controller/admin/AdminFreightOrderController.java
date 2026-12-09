@@ -25,6 +25,8 @@ public class AdminFreightOrderController extends _BaseController {
 
     private final DriverService driverService;
 
+    private final com.bt.fretchain.primary.serviceImpl.FreightTripService trips;
+
     @PostMapping("/list")
     public ResponseEntity<ResponseData> list(
             @Valid @RequestBody AdminFreightOrderDTO.ListRequest request
@@ -125,5 +127,34 @@ public class AdminFreightOrderController extends _BaseController {
                         .data(response)
                         .build()
         );
+    }
+
+    // ---- multi-trip (mineral / bulk) orders
+
+    @lombok.Getter @lombok.Setter
+    public static class AssignTripsRequest { private String driverUuid; private Integer count; }
+
+    @lombok.Getter @lombok.Setter
+    public static class CloseRequest { private String reason; }
+
+    /** Gives a driver the next N trips of the order: the first is offered now, the rest are his queue. */
+    @PostMapping("/{orderUuid}/assign-trips")
+    public ResponseEntity<ResponseData> assignTrips(@PathVariable String orderUuid, @RequestBody AssignTripsRequest r) {
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("driver.assignment.sent")
+                .data(trips.assignTrips(orderUuid, r.getDriverUuid(), r.getCount() == null ? 1 : r.getCount(), getLoggedInUser())).build());
+    }
+
+    /** Ends the order early: trips nobody has accepted are cancelled and refunded; trips already running are finished. */
+    @PostMapping("/{orderUuid}/close-early")
+    public ResponseEntity<ResponseData> closeEarly(@PathVariable String orderUuid, @RequestBody(required = false) CloseRequest r) {
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("status.updated")
+                .data(trips.closeEarly(orderUuid, OrderStatus.CANCELLED_BY_ADMIN, r == null ? null : r.getReason(), getLoggedInUser())).build());
+    }
+
+    /** Takes a trip out of a driver's queue (it can then be given to someone else). */
+    @PostMapping("/trip/{tripUuid}/unqueue")
+    public ResponseEntity<ResponseData> unqueue(@PathVariable String tripUuid) {
+        trips.unqueue(tripUuid);
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("status.updated").build());
     }
 }

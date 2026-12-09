@@ -118,4 +118,37 @@ public class FreightOrder extends BaseEntity {
     /** Paid from the customer's wallet when the order was placed (refunded if the order is cancelled). */
     @Column(name = "wallet_paid", precision = 14, scale = 2)
     private BigDecimal walletPaid = BigDecimal.ZERO;
+
+    // ---- an order that needs several loads (mineral / bulk: trucks x trips) is a parent with one child order per trip.
+    // Each trip is an ordinary order of its own (driver, status, proofs, payment share, settlement); the parent only follows them.
+
+    /** Set on a trip: the order it belongs to. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_order_id")
+    private FreightOrder parentOrder;
+
+    /** Set on a trip: 1, 2, 3 ... */
+    @Column(name = "trip_no")
+    private Integer tripNo;
+
+    /** Set on the parent: how many trips the order has (more than 1). */
+    @Column(name = "trips_total")
+    private Integer tripsTotal;
+
+    /** Set on the parent: how many trips run at the same time (the number of trucks asked for). */
+    @Column(name = "parallel_trucks")
+    private Integer parallelTrucks;
+
+    /** Set on a trip: the driver who will be offered it when he finishes his previous trip of the same order. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "queued_driver_id")
+    private Driver queuedDriver;
+
+    public boolean isTripParent() {
+        return parentOrder == null && tripsTotal != null && tripsTotal > 1;
+    }
+
+    public boolean isTrip() {
+        return parentOrder != null;
+    }
 }

@@ -84,6 +84,9 @@ public class AdminFreightOrderDTO {
         /** Staff can offer / change the driver now. */
         private Boolean canAssignDriver = false;
 
+        private Integer tripsTotal;
+        private Integer tripsDelivered;
+
         private String orderUuid;
 
         private String orderNumber;
@@ -187,6 +190,18 @@ public class AdminFreightOrderDTO {
         private CustomerFreightOrderDTO.BulkMaterialDetailRequest bulkMaterialDetail;
 
         private CustomerFreightOrderDTO.EstimateResponse pricing;
+
+        /** A multi-trip order: its trips and how far they are. */
+        private java.util.List<java.util.Map<String, Object>> trips;
+        private Integer tripsTotal;
+        private Integer tripsDelivered;
+        private Integer tripsCancelled;
+        private Integer parallelTrucks;
+
+        /** A trip: the order it belongs to. */
+        private String parentOrderUuid;
+        private String parentOrderNumber;
+        private Integer tripNo;
 
         /** How the customer paid and what is still to collect, with the coupon. */
         private java.util.Map<String, Object> payment;

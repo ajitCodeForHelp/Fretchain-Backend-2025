@@ -48,6 +48,8 @@ public class OfferService {
     private final OrderNotifier notifier;
     private final FreightOrderAddressRepository addresses;
     private final EarningEstimator earnings;
+    private final FreightOrderRepository freightOrders;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @PersistenceContext
     private EntityManager em;
@@ -87,6 +89,8 @@ public class OfferService {
         if (order.getDriver() != null || !openFor(order).isEmpty() || !freightOpen(order)) {
             return 0;
         }
+        if (order.isTripParent()) return 0;                                        // a multi-trip order is only a container: its trips get the drivers
+        if (order.isTrip() && !tripSlotFree(order.getParentOrder())) return 0;     // as many trips at once as trucks were asked for
         DispatchDTO.Settings st = dispatch.settings();
         Set<Long> tried = fresh ? Set.of() : triedDrivers(offers.findByFreightOrderRecordIdAndDeletedFalse(order.getRecordId()));
         List<DispatchDTO.Candidate> next = dispatch.freightCandidates(order, st.getFreightRadiusKm(), st.getFreightWaveSize(), null, tried);
@@ -115,6 +119,22 @@ public class OfferService {
             log.info("No driver available for order {}", order.getOrderNumber());
         }
         return sent;
+    }
+
+    /** An offer for this order is out and nobody has answered yet. */
+    public boolean hasOpenOffer(FreightOrder o) {
+        return !openFor(o).isEmpty();
+    }
+
+    /** True while fewer trips of the order are running or being offered than the number of trucks asked for. */
+    private boolean tripSlotFree(FreightOrder parent) {
+        int busy = 0;
+        for (FreightOrder t : freightOrders.findByParentOrderAndDeletedFalseOrderByTripNoAsc(parent)) {
+            boolean running = t.getDriver() != null && t.getOrderStatus() != OrderStatus.DELIVERED
+                    && t.getOrderStatus() != OrderStatus.CANCELLED_BY_ADMIN && t.getOrderStatus() != OrderStatus.CANCELLED_BY_CUSTOMER && t.getOrderStatus() != OrderStatus.CANCELLED_BY_DRIVER;
+            if (running || (t.getDriver() == null && !openFor(t).isEmpty())) busy++;
+        }
+        return busy < Math.max(1, parent.getParallelTrucks() == null ? 1 : parent.getParallelTrucks());
     }
 
     private int sendWave(FreightOrder fo, StoreOrder so, List<DispatchDTO.Candidate> list, int wave) {
@@ -188,6 +208,8 @@ public class OfferService {
                 ? offers.findByFreightOrderRecordIdAndAssignmentStatusAndDeletedFalse(a.getFreightOrder().getRecordId(), DriverAssignmentStatus.PENDING)
                 : offers.findByStoreOrderRecordIdAndAssignmentStatusAndDeletedFalse(a.getStoreOrder().getRecordId(), DriverAssignmentStatus.PENDING);
         rest.stream().filter(x -> !x.getRecordId().equals(a.getRecordId())).forEach(x -> close(x, DriverAssignmentStatus.CANCELLED, "Taken by another driver"));
+        // a trip of a multi-trip order was taken: the order is in progress, and the drivers just released can be asked for its next trip
+        if (freight && a.getFreightOrder().isTrip()) events.publishEvent(new FreightTripService.FreightOrderChanged(a.getFreightOrder().getRecordId()));
         return view(a);
     }
 
@@ -419,6 +441,7 @@ public class OfferService {
         if (a.getFreightOrder() != null) {
             FreightOrder o = a.getFreightOrder();
             v.setPlacedAt(o.getCreatedAt());
+            if (o.isTrip()) v.setTripLabel("Trip " + o.getTripNo() + " of " + o.getParentOrder().getTripsTotal());
             if (!freightOpen(o) && o.getOrderStatus() != null && o.getOrderStatus().ordinal() >= OrderStatus.DELIVERED.ordinal()) {
                 List<FreightOrderStatusLog> logs = freightLogs.findByFreightOrderOrderByStatusTimeAsc(o);
                 for (FreightOrderStatusLog l : logs) {

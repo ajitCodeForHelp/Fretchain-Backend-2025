@@ -81,6 +81,12 @@ public class FreightFinanceService {
         o.setPaymentMethod(applied.compareTo(o.getTotalAmount()) >= 0 ? StorePaymentMethod.WALLET : StorePaymentMethod.WALLET_PLUS_CASH);
     }
 
+    /** A multi-trip order that ended with every trip cancelled: its coupon goes back (the trips refunded their own wallet shares). */
+    @Transactional
+    public void releaseCoupon(FreightOrder o) {
+        coupons.release(o);
+    }
+
     /** The wallet part goes back when the order is cancelled (once: the refund has its own idempotency key). */
     @Transactional
     public void refundWallet(FreightOrder o) {

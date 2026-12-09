@@ -54,6 +54,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
     private final DistanceCalculationService distanceCalculationService;
 
     private final FreightOrderStatusLogRepository freightOrderStatusLogRepository;
+    private final FreightTripService tripService;
 
     private final FreightOrderBulkMaterialDetailRepository bulkMaterialDetailRepository;
 
@@ -504,6 +505,18 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
                 OrderStatus.PLACED,
                 "Order placed by customer"
         );
+
+        // more than one load (trucks x trips): the order becomes a container of trips, and the trips get the drivers
+        if (tripService.splitIfNeeded(savedOrder)) {
+            CustomerFreightOrderDTO.PlaceOrderResponse response = new CustomerFreightOrderDTO.PlaceOrderResponse();
+            response.setOrderUuid(savedOrder.getUuid());
+            response.setOrderNumber(savedOrder.getOrderNumber());
+            response.setOrderStatus(savedOrder.getOrderStatus());
+            response.setTotalAmount(savedOrder.getTotalAmount());
+            response.setWalletPaid(savedOrder.getWalletPaid());
+            response.setPayOnDelivery(savedOrder.getTotalAmount().subtract(savedOrder.getWalletPaid() == null ? java.math.BigDecimal.ZERO : savedOrder.getWalletPaid()));
+            return response;
+        }
 
         // AUTO dispatch: ask the nearest drivers with the customer's vehicle type right away. A job scheduled for later waits:
         // the scheduler offers it shortly before the pickup time (so no driver is blocked for hours); staff can still assign it by hand.

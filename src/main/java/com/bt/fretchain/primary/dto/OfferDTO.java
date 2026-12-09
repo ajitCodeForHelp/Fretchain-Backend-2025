@@ -40,6 +40,8 @@ public class OfferDTO {
         /** Set for a job the customer scheduled for later: when the pickup is due. */
         private java.time.LocalDateTime pickupAt;
         /** When the order was placed, and (once it is over) when it was delivered or ended. */
+        /** "Trip 3 of 10" when the job is one load of a multi-trip order. */
+        private String tripLabel;
         private java.time.LocalDateTime placedAt;
         private java.time.LocalDateTime finishedAt;
         /** The steps of the job with their times (filled for the order screen, not for lists). */

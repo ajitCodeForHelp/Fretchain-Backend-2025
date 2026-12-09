@@ -31,6 +31,7 @@ public class DriverOrderService {
     private final ProofService proofService;
     private final StoreFinanceService finance;
     private final FreightFinanceService freightFinance;
+    private final FreightTripService trips;
 
     /** Presses the driver's next button. `expectedStep` guards against a double tap / stale screen. */
     @Transactional
@@ -144,6 +145,7 @@ public class DriverOrderService {
             freightFinance.onDelivered(o);
         }
         notifier.freight(o, next);
+        if (next == OrderStatus.DELIVERED && o.isTrip()) trips.onTripFinished(o);   // the order follows its trips; the driver gets his next one
     }
 
     // ---------------------------------------------------------------- helpers

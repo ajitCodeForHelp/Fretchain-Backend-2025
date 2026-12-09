@@ -37,7 +37,7 @@ public class OrderAlertService {
             out.getItems().sort(Comparator.comparing(AlertDTO.Item::getPlacedAt, Comparator.nullsLast(Comparator.naturalOrder())));
             trim(out);
         }
-        long freight = ((Number) em.createQuery("select count(o) from FreightOrder o where o.deleted = false and o.orderStatus in :st")
+        long freight = ((Number) em.createQuery("select count(o) from FreightOrder o where o.deleted = false and o.orderStatus in :st and (o.tripsTotal is null or o.tripsTotal <= 1 or o.parentOrder is not null)")
                 .setParameter("st", List.of(OrderStatus.PLACED, OrderStatus.DRIVER_REQUESTED)).getSingleResult()).longValue();
         out.setWaiting(freight);
         return out;
@@ -60,7 +60,7 @@ public class OrderAlertService {
     private List<AlertDTO.Item> freightSince(LocalDateTime since) {
         // an order is "new" when its PLACED entry was written (drafts have none)
         List<FreightOrderStatusLog> logs = em.createQuery(
-                        "select l from FreightOrderStatusLog l join fetch l.freightOrder o where l.orderStatus = :st and l.statusTime > :since and o.deleted = false order by l.statusTime asc",
+                        "select l from FreightOrderStatusLog l join fetch l.freightOrder o where l.orderStatus = :st and l.statusTime > :since and o.deleted = false and o.parentOrder is null order by l.statusTime asc",
                         FreightOrderStatusLog.class)
                 .setParameter("st", OrderStatus.PLACED).setParameter("since", since).setMaxResults(MAX_ITEMS).getResultList();
         return logs.stream().map(l -> {

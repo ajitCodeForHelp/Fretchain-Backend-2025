@@ -36,6 +36,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
     private final FreightOrderAddressRepository freightOrderAddressRepository;
 
     private final FreightOrderPricingRepository freightOrderPricingRepository;
+    private final FreightTripService trips;
     private final com.bt.fretchain.primary.repository.OrderFinancialRepository orderFinancialRepository;
 
     private final FreightPricingService pricingService;
@@ -121,6 +122,17 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         mapAddresses(order, response);
         mapPricing(order, response);
         mapMoney(order, response);
+        if (order.isTripParent()) {
+            response.setTrips(trips.tripsView(order));
+            int[] p = trips.progress(order);
+            response.setTripsDelivered(p[0]); response.setTripsCancelled(p[1]); response.setTripsTotal(p[2]);
+            response.setParallelTrucks(order.getParallelTrucks());
+        }
+        if (order.isTrip()) {
+            response.setParentOrderUuid(order.getParentOrder().getUuid());
+            response.setParentOrderNumber(order.getParentOrder().getOrderNumber());
+            response.setTripNo(order.getTripNo());
+        }
         mapDocuments(order, response);
         mapOrderTypeDetail(order, response);
         mapStatusLogs(order, response);
@@ -148,6 +160,14 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
 
         if (order.getOrderStatus() == status) {
             throw new BadRequestException("order.status.same");
+        }
+        // a multi-trip order is closed through its trips: it is delivered when the last trip is, and cancelling it ends the trips nobody has started
+        if (order.isTripParent()) {
+            if (status == OrderStatus.CANCELLED_BY_ADMIN || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER) {
+                trips.closeEarly(orderUuid, OrderStatus.CANCELLED_BY_ADMIN, remarks, user);
+                return;
+            }
+            throw new BadRequestException("freight.order.parent.status");
         }
 
         order.setOrderStatus(status);
@@ -179,6 +199,8 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         if (status == OrderStatus.DELIVERED) freightFinance.onDelivered(savedOrder);
         else if (status == OrderStatus.CANCELLED_BY_ADMIN || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER) freightFinance.refundWallet(savedOrder);
         notifier.freight(savedOrder, status);
+        if (savedOrder.isTrip() && (status == OrderStatus.DELIVERED || status == OrderStatus.CANCELLED_BY_ADMIN
+                || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER)) trips.onTripFinished(savedOrder);
     }
 
     private AdminFreightOrderDTO.ListResponse toListResponse(
@@ -198,6 +220,10 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
         response.setEstimatedTimeMinutes(order.getEstimatedTimeMinutes());
         response.setTotalAmount(order.getTotalAmount());
         response.setCreatedAt(order.getCreatedAt());
+        if (order.isTripParent()) {
+            int[] p = trips.progress(order);
+            response.setTripsDelivered(p[0]); response.setTripsTotal(p[2]);
+        }
 
         if (order.getCustomer() != null) {
             response.setCustomerName(order.getCustomer().getFullName());
@@ -723,6 +749,9 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
                         )
                 );
             }
+
+            // the trips of a multi-trip order are shown inside their order, not as orders of their own
+            predicates.add(cb.isNull(root.get("parentOrder")));
 
             // drafts are customers' unfinished forms, not orders: they have their own section and never appear in the others
             String stage = request.getFilters() == null || request.getFilters().getStage() == null ? "ALL" : request.getFilters().getStage().toUpperCase();

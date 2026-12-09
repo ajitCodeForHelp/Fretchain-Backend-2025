@@ -52,6 +52,7 @@ public class CustomerFreightTrackService {
     private final FreightOrderBreakBulkDetailRepository breakBulkDetails;
     private final FreightOrderParcelDetailRepository parcelDetails;
     private final FreightFinanceService freightFinance;
+    private final FreightTripService trips;
 
     @Transactional(readOnly = true)
     public DataTableResponsePacket<Card> list(ListRequest req, SystemUser customer) {
@@ -59,6 +60,7 @@ public class CustomerFreightTrackService {
             List<Predicate> p = new ArrayList<>();
             p.add(cb.isFalse(root.get("deleted")));
             p.add(cb.equal(root.get("customer").get("recordId"), customer.getRecordId()));
+            p.add(cb.isNull(root.get("parentOrder")));        // the trips are shown inside their order
             Predicate active = root.get("orderStatus").in(ACTIVE);
             Predicate past = root.get("orderStatus").in(PAST);
             if (req.getActive() == null) p.add(cb.or(active, past));
@@ -75,6 +77,7 @@ public class CustomerFreightTrackService {
         FreightOrder o = own(uuid, customer);
         Track t = new Track();
         fill(t, o);
+        if (o.isTripParent()) t.setTrips(trips.tripsView(o));
         List<FreightOrderAddress> drops = dropsOf(o);
         int cur = o.getCurrentDropIndex() == null ? 0 : o.getCurrentDropIndex();
         t.setCurrentDrop(cur);
@@ -131,6 +134,10 @@ public class CustomerFreightTrackService {
     @Transactional
     public Track cancel(String uuid, String reason, SystemUser customer) {
         FreightOrder o = own(uuid, customer);
+        if (o.isTripParent()) {                       // a multi-trip order: cancels while none of its trips has a driver
+            trips.cancelByCustomer(o, reason, customer);
+            return track(uuid, customer);
+        }
         if (o.getDriver() != null || !(o.getOrderStatus() == OrderStatus.PLACED || o.getOrderStatus() == OrderStatus.DRIVER_REQUESTED)) {
             throw new BadRequestException("freight.cancel.notallowed");
         }
@@ -146,6 +153,7 @@ public class CustomerFreightTrackService {
         l.setUpdatedBy(customer);
         l.setStatusTime(LocalDateTime.now());
         logs.save(l);
+        if (o.isTrip()) trips.onTripFinished(o);
         return track(uuid, customer);
     }
 
@@ -200,6 +208,20 @@ public class CustomerFreightTrackService {
         c.setVehicleCategory(o.getVehicleCategory() == null ? null : o.getVehicleCategory().getNameEn());
         c.setTotalAmount(o.getTotalAmount());
         c.setCreatedAt(o.getCreatedAt());
+        if (o.isTripParent()) {
+            int[] p = trips.progress(o);
+            c.setTripsDelivered(p[0]); c.setTripsCancelled(p[1]); c.setTripsTotal(p[2]);
+            int left = p[2] - p[0] - p[1];
+            c.setStatusLabel(o.getOrderStatus() == OrderStatus.DELIVERED ? "Delivered (" + p[0] + " of " + p[2] + " trips)"
+                    : o.getOrderStatus() == OrderStatus.PLACED ? "Finding drivers (" + p[2] + " trips)"
+                    : o.getOrderStatus().name().startsWith("CANCELLED") ? "Cancelled"
+                    : p[0] + " of " + (p[2] - p[1]) + " trips delivered" + (left > 0 ? "" : ""));
+        }
+        if (o.isTrip()) {
+            c.setTripNo(o.getTripNo());
+            c.setParentOrderUuid(o.getParentOrder().getUuid());
+            c.setStatusLabel("Trip " + o.getTripNo() + ": " + c.getStatusLabel());
+        }
         Driver d = o.getDriver();
         if (d != null) {
             c.setDriverName(d.getFullName());

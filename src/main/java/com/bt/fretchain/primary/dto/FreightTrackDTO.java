@@ -29,6 +29,11 @@ public class FreightTrackDTO {
     @Getter
     @Setter
     public static class Card {
+        private Integer tripsTotal;
+        private Integer tripsDelivered;
+        private Integer tripsCancelled;
+        private Integer tripNo;
+        private String parentOrderUuid;
         private String uuid;
         private String orderNumber;
         private FreightOrderType orderType;
@@ -82,6 +87,13 @@ public class FreightTrackDTO {
     @Getter
     @Setter
     public static class Track extends Card {
+        /** A multi-trip order: its trips, so the customer can follow each one. */
+        private List<java.util.Map<String, Object>> trips;
+        private Integer tripsTotal;
+        private Integer tripsDelivered;
+        private Integer tripsCancelled;
+        private Integer tripNo;
+        private String parentOrderUuid;
         private List<Step> steps = new ArrayList<>();
         private Stop pickup;
         private List<Stop> drops = new ArrayList<>();

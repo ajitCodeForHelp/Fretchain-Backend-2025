@@ -15,6 +15,9 @@ public interface FreightOrderRepository extends JpaRepository<FreightOrder, Long
         , JpaSpecificationExecutor<FreightOrder> {
     Optional<FreightOrder> findByUuidAndDeletedFalse(String uuid);
 
+    /** The trips of a multi-trip order, in order. */
+    List<FreightOrder> findByParentOrderAndDeletedFalseOrderByTripNoAsc(FreightOrder parent);
+
 
     Optional<FreightOrder> findByUuidAndCustomerAndDeletedFalse(
             String orderUuid,
