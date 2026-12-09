@@ -28,21 +28,18 @@ public class OrderAlertService {
     @PersistenceContext
     private EntityManager em;
 
-    /** Platform admin: freight, shop and food orders. */
+    /** Platform admin: freight orders only. Shop and food orders are announced to the shop or restaurant that owns them. */
     @Transactional(readOnly = true)
     public AlertDTO.Response forAdmin(LocalDateTime since) {
         AlertDTO.Response out = new AlertDTO.Response();
         if (since != null) {
             out.getItems().addAll(freightSince(since));
-            out.getItems().addAll(storeSince(since, null, null));
             out.getItems().sort(Comparator.comparing(AlertDTO.Item::getPlacedAt, Comparator.nullsLast(Comparator.naturalOrder())));
             trim(out);
         }
         long freight = ((Number) em.createQuery("select count(o) from FreightOrder o where o.deleted = false and o.orderStatus in :st")
                 .setParameter("st", List.of(OrderStatus.PLACED, OrderStatus.DRIVER_REQUESTED)).getSingleResult()).longValue();
-        long store = ((Number) em.createQuery("select count(o) from StoreOrder o where o.deleted = false and o.status = :st")
-                .setParameter("st", StoreOrderStatus.PLACED).getSingleResult()).longValue();
-        out.setWaiting(freight + store);
+        out.setWaiting(freight);
         return out;
     }
 
