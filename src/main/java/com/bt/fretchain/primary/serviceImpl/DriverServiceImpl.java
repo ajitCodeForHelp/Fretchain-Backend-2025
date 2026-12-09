@@ -114,6 +114,10 @@ public class DriverServiceImpl implements DriverService {
     ) {
 
         validateDuplicate(request);
+        // a driver logs in with this password, so every way of creating one (admin, fleet owner, public sign-up) needs it
+        if (request.getPassword() == null || request.getPassword().length() < 6) {
+            throw new BadRequestException("driver.password.required");
+        }
 
         Driver entity = driverMapper.toEntity(request);
 

@@ -57,6 +57,17 @@ public class VehicleServiceImpl implements VehicleService {
     }
 
     @Override
+    public VehicleDTO.Detail saveUnverified(VehicleDTO.SaveOrUpdate request) {
+        request.setVendorUuid(null);          // a platform driver's vehicle has no fleet owner
+        request.setVerified(false);
+        validateDuplicate(request);
+        Vehicle entity = vehicleMapper.toEntity(request);
+        setRelations(entity, request);
+        entity.review(com.bt.fretchain.primary.pojo.enums.DriverVerificationStatus.PENDING, null, null);
+        return vehicleMapper.toDetailDto(vehicleRepository.save(entity));
+    }
+
+    @Override
     public VehicleDTO.Detail update(
             String uuid,
             VehicleDTO.SaveOrUpdate request,

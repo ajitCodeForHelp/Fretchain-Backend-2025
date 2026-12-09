@@ -22,11 +22,20 @@ public class DriverRegistrationService {
 
     private final DriverService driverService;
     private final VendorService vendorService;
+    private final com.bt.fretchain.primary.service.VehicleService vehicleService;
+    private final com.bt.fretchain.primary.repository.VehicleCategoryRepository vehicleCategories;
 
     /** Approved, active vendors the driver can choose from. */
     @Transactional(readOnly = true)
     public List<KeyValueDto> vendors() {
         return vendorService.keyValue();
+    }
+
+    /** Vehicle categories offered on the sign-up form of a platform driver. */
+    @Transactional(readOnly = true)
+    public List<KeyValueDto> vehicleCategories() {
+        return vehicleCategories.findByActiveTrueAndDeletedFalseOrderBySortOrderAsc().stream()
+                .map(c -> new KeyValueDto(c.getUuid(), c.getNameEn())).toList();
     }
 
     @Transactional
@@ -39,8 +48,15 @@ public class DriverRegistrationService {
                 && vendorService.keyValue().stream().noneMatch(v -> v.getKey().equals(req.getVendorUuid()))) {
             throw new BadRequestException("driver.vendor.notapproved");
         }
-        // vehicles are assigned later by the vendor / platform
+        // a fleet owner's driver gets a vehicle from the owner later; a platform driver may send his own vehicle now (reviewed by the platform)
         req.setVehicleUuid(null);
+        var own = req.getOwnVehicle();
+        req.setOwnVehicle(null);
+        boolean platformDriver = req.getVendorUuid() == null || req.getVendorUuid().isBlank();
+        if (own != null && platformDriver && own.getVehicleNumber() != null && !own.getVehicleNumber().isBlank()) {
+            if (own.getVehicleCategoryUuid() == null || own.getVehicleCategoryUuid().isBlank()) throw new BadRequestException("vehicle.category.required");
+            req.setVehicleUuid(vehicleService.saveUnverified(own).getUuid());
+        }
         driverService.saveUnverified(req, null);
     }
 }

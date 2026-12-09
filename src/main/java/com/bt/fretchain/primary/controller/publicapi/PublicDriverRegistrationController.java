@@ -23,6 +23,13 @@ public class PublicDriverRegistrationController {
                 .statusCode(200).message("record.dropdown.fetched").data(service.vendors()).build());
     }
 
+    /** Vehicle categories for the optional "your vehicle" step (platform drivers). */
+    @GetMapping("/vehicle-categories")
+    public ResponseEntity<ResponseData> vehicleCategories() {
+        return ResponseEntity.ok(ResponseData.builder()
+                .statusCode(200).message("record.dropdown.fetched").data(service.vehicleCategories()).build());
+    }
+
     @PostMapping("/save")
     public ResponseEntity<ResponseData> register(@Valid @RequestBody DriverDTO.SaveOrUpdate request) {
         service.register(request);

@@ -37,6 +37,9 @@ public interface VehicleService {
     /** Active records of one vendor (blank = all). */
     List<KeyValueDto> getKeyValueList(String vendorUuid);
 
+    /** A vehicle sent in by a driver's public sign-up: no owner, waiting for the platform to verify it. */
+    VehicleDTO.Detail saveUnverified(VehicleDTO.SaveOrUpdate request);
+
     List<KeyValueDto> assignable(String vendorUuid, boolean platformOnly, String currentVehicleUuid);
 
     /** Approve / reject (reason required) / back to pending. */

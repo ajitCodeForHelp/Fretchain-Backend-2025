@@ -50,6 +50,9 @@ public class DriverDTO {
         /** Vehicle the driver drives; must belong to the same vendor and have no other driver. */
         private String vehicleUuid;
 
+        /** Public sign-up of a platform driver only: the driver's own vehicle, created waiting for the platform's review. */
+        private VehicleDTO.SaveOrUpdate ownVehicle;
+
         private DriverDocumentDetail driverDocument;
 
     }
