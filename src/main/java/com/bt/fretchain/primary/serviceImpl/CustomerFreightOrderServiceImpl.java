@@ -171,7 +171,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
 
         FreightOrder order =
                 freightOrderRepository
-                        .findByUuidAndCustomerAndDeletedFalse(
+                        .lockByUuidAndCustomer(
                                 orderUuid,
                                 customer
                         )

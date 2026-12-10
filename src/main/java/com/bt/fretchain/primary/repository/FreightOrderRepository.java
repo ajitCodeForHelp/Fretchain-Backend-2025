@@ -6,7 +6,9 @@ import com.bt.fretchain.primary.pojo.enums.OrderStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +24,14 @@ public interface FreightOrderRepository extends JpaRepository<FreightOrder, Long
     Optional<FreightOrder> findByUuidAndCustomerAndDeletedFalse(
             String orderUuid,
             SystemUser customer
+    );
+
+    /** Same lookup, but locks the row so two overlapping saves of one draft run one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM FreightOrder f WHERE f.uuid = :orderUuid AND f.customer = :customer AND f.deleted = false")
+    Optional<FreightOrder> lockByUuidAndCustomer(
+            @org.springframework.data.repository.query.Param("orderUuid") String orderUuid,
+            @org.springframework.data.repository.query.Param("customer") SystemUser customer
     );
 
     /** Scheduled jobs still waiting for a driver whose pickup time is near (offered by the scheduler in AUTO mode). */
