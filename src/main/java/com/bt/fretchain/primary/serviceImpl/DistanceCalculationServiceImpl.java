@@ -37,8 +37,9 @@ public class DistanceCalculationServiceImpl
             Double longitude
     ) {
 
-        List<ServiceRadius> radiusList =
-                serviceRadiusRepository.findByActiveTrueAndDeletedFalse();
+        // one read per request, however many addresses are checked
+        List<ServiceRadius> radiusList = com.bt.fretchain.configuration.RequestMemo.get("serviceRadius",
+                () -> serviceRadiusRepository.findByActiveTrueAndDeletedFalse());
 
         for (ServiceRadius radius : radiusList) {
 

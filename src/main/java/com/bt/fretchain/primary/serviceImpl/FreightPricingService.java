@@ -43,8 +43,8 @@ public class FreightPricingService {
     /** The admin's rates (Finance > Freight pricing). A rate left empty is not charged. */
     @Transactional(readOnly = true)
     public FreightPricingSetting rules() {
-        FreightPricingSetting r = settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new);
-        SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing());
+        FreightPricingSetting r = com.bt.fretchain.configuration.RequestMemo.get("freightPricingSetting",
+                () -> settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new));
         FreightPricingSetting merged = new FreightPricingSetting();
         copy(r, merged);
         return merged;
@@ -52,7 +52,8 @@ public class FreightPricingService {
 
     @Transactional(readOnly = true)
     public EstimateResponse estimate(VehicleCategory vc, EstimateRequest req) {
-        SystemPricing sp = systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing());
+        SystemPricing sp = com.bt.fretchain.configuration.RequestMemo.get("systemPricing",
+                () -> systemPricingRepository.findTopByOrderByRecordIdAsc().orElse(new SystemPricing()));
         FreightPricingSetting rules = rules();
         Category cargo = req.getCategoryUuid() == null ? null : categoryRepository.findByUuidAndDeletedFalse(req.getCategoryUuid()).orElse(null);
         PricingOptions o = req.getOptions() == null ? new PricingOptions() : req.getOptions();

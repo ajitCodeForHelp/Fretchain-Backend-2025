@@ -338,9 +338,7 @@ public class CustomerFreightOrderServiceImpl implements CustomerFreightOrderServ
         CustomerFreightOrderDTO.EstimateResponse estimateResponse =
                 calculateFare(
                         savedOrder.getVehicleCategory(),
-                        systemPricingRepository
-                                .findTopByOrderByRecordIdAsc()
-                                .orElse(new SystemPricing()),
+                        null,   // calculateFare does not use it, so it is no longer read from the database
                         estimateRequest
                 );
 
