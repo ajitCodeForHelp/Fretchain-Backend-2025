@@ -95,7 +95,7 @@ public class OrderNotifier {
             String token = customer.getFcmDeviceToken();
             if (token != null && !token.isBlank()) {
                 try {
-                    firebase.send(Message.builder()
+                    final Message msg = Message.builder()
                             .setToken(token)
                             .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                             .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH)
@@ -103,7 +103,10 @@ public class OrderNotifier {
                             .putData("type", "ORDER_UPDATE")
                             .putData("orderType", orderType)
                             .putData("orderUuid", orderUuid == null ? "" : orderUuid)
-                            .build());
+                            .build();
+                    com.bt.fretchain.configuration.PushRunner.run("Customer push (" + orderType + ")", () -> {
+                        try { firebase.send(msg); } catch (Exception e) { throw new RuntimeException(e.getMessage(), e); }
+                    });
                     n.setPushed(true);
                 } catch (Exception e) {
                     log.warn("Customer push failed ({}): {}", orderType, e.getMessage());

@@ -32,6 +32,9 @@ public class FirebaseConfig {
             FirebaseOptions options = FirebaseOptions.builder()
                     .setCredentials(
                             GoogleCredentials.fromStream(serviceAccount))
+                    // never wait long for Google: a push is best-effort
+                    .setConnectTimeout(5000)
+                    .setReadTimeout(10000)
                     .build();
 
             return FirebaseApp.initializeApp(options);

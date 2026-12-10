@@ -73,11 +73,11 @@ public class DriverNotificationServiceImpl
 
         try {
 
-            FirebaseMessaging
-                    .getInstance()
-                    .send(message);
+            com.bt.fretchain.configuration.PushRunner.run("Driver assignment push", () -> {
+                try { FirebaseMessaging.getInstance().send(message); } catch (Exception e) { throw new RuntimeException(e.getMessage(), e); }
+            });
 
-        } catch (FirebaseMessagingException e) {
+        } catch (RuntimeException e) {
   //TODO ADD LOGS FUNCTIONALITY
 //            log.error(
 //                    "Failed to send driver assignment notification",
@@ -113,7 +113,10 @@ public class DriverNotificationServiceImpl
                     .putData("orderNumber", orderNumber == null ? "" : orderNumber)
                     .putData("expiresAt", assignment.getExpiresAt() == null ? "" : assignment.getExpiresAt().toString())
                     .build();
-            firebaseMessaging.send(message);
+            // sent after the transaction commits, in the background (see PushRunner)
+            com.bt.fretchain.configuration.PushRunner.run("Offer push for driver " + driver.getUuid(), () -> {
+                try { firebaseMessaging.send(message); } catch (Exception e) { throw new RuntimeException(e.getMessage(), e); }
+            });
             assignment.setNotificationSent(true);
             assignment.setNotificationSentAt(java.time.LocalDateTime.now());
         } catch (Exception e) {
@@ -128,14 +131,17 @@ public class DriverNotificationServiceImpl
             return;
         }
         try {
-            firebaseMessaging.send(Message.builder()
+            final Message closed = Message.builder()
                     .setToken(driver.getDeviceToken())
                     .setAndroidConfig(com.google.firebase.messaging.AndroidConfig.builder()
                             .setPriority(com.google.firebase.messaging.AndroidConfig.Priority.HIGH).build())
                     .putData("type", "ORDER_OFFER_CLOSED")
                     .putData("assignmentUuid", assignmentUuid)
                     .putData("reason", reason == null ? "" : reason)
-                    .build());
+                    .build();
+            com.bt.fretchain.configuration.PushRunner.run("Offer-closed push", () -> {
+                try { firebaseMessaging.send(closed); } catch (Exception e) { throw new RuntimeException(e.getMessage(), e); }
+            });
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(getClass()).warn("Offer-closed push failed: {}", e.getMessage());
         }
