@@ -68,9 +68,14 @@ public class OrangeMoneyClient {
 
     // ---------------------------------------------------------------- the four calls
 
+    /** The base address without a trailing slash (Orange's mail gives it with one: ".../1.0.2/"). */
+    private String base() {
+        return baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+    }
+
     /** Starts a merchant payment and sends the prompt to the payer's phone. Returns the payToken. */
     public String requestPayment(String orderId, String subscriberMsisdn, long amount, String description) {
-        String payToken = text(dataOf(post(baseUrl + "/mp/init", null)), "payToken");
+        String payToken = text(dataOf(post(base() + "/mp/init", null)), "payToken");
         if (blank(payToken)) {
             throw new OrangeMoneyException("Orange Money did not return a payToken");
         }
@@ -83,13 +88,13 @@ public class OrangeMoneyClient {
         body.put("subscriberMsisdn", subscriberMsisdn);
         body.put("notifUrl", notifUrl);
         body.put("payToken", payToken);
-        post(baseUrl + "/mp/pay", body);
+        post(base() + "/mp/pay", body);
         return payToken;
     }
 
     /** The state of a payment, straight from Orange (the only thing a credit may rely on). */
     public PaymentState status(String payToken) {
-        JsonNode root = post(baseUrl + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8), null);
+        JsonNode root = post(base() + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8), null);
         JsonNode d = dataOf(root);
         String status = text(d, "status");
         String message = firstNonBlank(text(d, "txnmessage"), text(d, "confirmtxnmessage"), text(root, "message"));
