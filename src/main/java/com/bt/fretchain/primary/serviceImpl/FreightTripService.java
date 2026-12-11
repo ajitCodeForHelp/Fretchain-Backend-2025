@@ -204,7 +204,9 @@ public class FreightTripService {
                 if (a.getAddressRole() == AddressRole.PICKUP) pickup = x; else drops.add(x);
             }
             c.setPickupAddress(pickup);
-            c.setDropAddresses(drops);
+            // The drops are the DROP rows of freight_order_addresses (that is where every reader looks). The old
+            // freight_order_drop_addresses link table is not written: older databases still hold a constraint on it that
+            // points at a table which no longer exists, which made placing a multi-trip order fail.
             orders.save(c);
 
             if (bulk != null) {
