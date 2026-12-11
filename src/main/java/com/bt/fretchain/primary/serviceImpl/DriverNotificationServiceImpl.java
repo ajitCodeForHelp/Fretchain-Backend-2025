@@ -126,6 +126,27 @@ public class DriverNotificationServiceImpl
     }
 
     @Override
+    public void sendOrderCancelled(Driver driver, String orderNumber, String orderType, String orderUuid) {
+        if (driver == null || driver.getDeviceToken() == null || driver.getDeviceToken().isBlank()) {
+            return;
+        }
+        final Message msg = Message.builder()
+                .setToken(driver.getDeviceToken())
+                .setNotification(Notification.builder().setTitle("Order cancelled").setBody("Order " + orderNumber + " was cancelled. You are free for new orders.").build())
+                .setAndroidConfig(com.google.firebase.messaging.AndroidConfig.builder()
+                        .setPriority(com.google.firebase.messaging.AndroidConfig.Priority.HIGH)
+                        .setNotification(com.google.firebase.messaging.AndroidNotification.builder().setChannelId("orders_v2").setSound("default").build())
+                        .build())
+                .putData("type", "ORDER_CANCELLED")
+                .putData("orderType", orderType == null ? "" : orderType)
+                .putData("orderUuid", orderUuid == null ? "" : orderUuid)
+                .build();
+        com.bt.fretchain.configuration.PushRunner.run("Order-cancelled push", () -> {
+            try { firebaseMessaging.send(msg); } catch (Exception e) { throw new RuntimeException(e.getMessage(), e); }
+        });
+    }
+
+    @Override
     public void sendOfferClosed(Driver driver, String assignmentUuid, String reason) {
         if (driver.getDeviceToken() == null || driver.getDeviceToken().isBlank()) {
             return;

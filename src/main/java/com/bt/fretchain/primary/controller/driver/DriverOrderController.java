@@ -49,6 +49,13 @@ public class DriverOrderController {
         return ok(orders.advance(userDetails.getLoggedInDriver(), orderUuid, body == null ? null : body.get("step")), "status.updated");
     }
 
+    /** The driver cancels an order he accepted (until loading starts). Body: { "reason": "..." } (required). */
+    @PostMapping("/{orderUuid}/cancel")
+    public ResponseEntity<ResponseData> cancel(@PathVariable String orderUuid, @RequestBody(required = false) Map<String, String> body) {
+        offers.driverCancel(userDetails.getLoggedInDriver(), orderUuid, body == null ? null : body.get("reason"));
+        return ok(null, "status.updated");
+    }
+
     private ResponseEntity<ResponseData> ok(Object data, String message) {
         return ResponseEntity.ok(ResponseData.builder().statusCode(200).message(message).data(data).build());
     }

@@ -115,6 +115,14 @@ public class FreightOrder extends BaseEntity {
     @Column(name = "payment_method", length = 25)
     private com.bt.fretchain.primary.pojo.enums.StorePaymentMethod paymentMethod = com.bt.fretchain.primary.pojo.enums.StorePaymentMethod.CASH_ON_DELIVERY;
 
+    /** Charged to the customer for cancelling after a driver was assigned (paid to the driver / fleet owner less commission). */
+    @Column(name = "cancellation_fee", precision = 14, scale = 2)
+    private BigDecimal cancellationFee;
+
+    /** Part of that fee the customer's wallet could not cover (cash order, empty wallet): owed to Fretchain. */
+    @Column(name = "cancellation_fee_unpaid", precision = 14, scale = 2)
+    private BigDecimal cancellationFeeUnpaid;
+
     /** Paid from the customer's wallet when the order was placed (refunded if the order is cancelled). */
     @Column(name = "wallet_paid", precision = 14, scale = 2)
     private BigDecimal walletPaid = BigDecimal.ZERO;

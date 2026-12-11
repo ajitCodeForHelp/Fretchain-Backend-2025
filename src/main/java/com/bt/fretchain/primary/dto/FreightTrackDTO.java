@@ -103,6 +103,9 @@ public class FreightTrackDTO {
         private List<Event> timeline = new ArrayList<>();
         /** The customer can still cancel (no driver on the way yet). */
         private boolean cancellable;
+        /** What cancelling costs right now (0 = free) and why: NO_DRIVER, FREE_WINDOW, SCHEDULED_FAR, ASSIGNED, ON_THE_WAY, AT_PICKUP. */
+        private java.math.BigDecimal cancelFee;
+        private String cancelStage;
         /** Where the driver is now (only while the order is on the road) and when that was reported. */
         private Double driverLat;
         private Double driverLng;

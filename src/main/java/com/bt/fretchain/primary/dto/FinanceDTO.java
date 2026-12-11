@@ -253,5 +253,10 @@ public class FinanceDTO {
         private Integer nightStartHour;
         private Integer nightEndHour;
         private BigDecimal emergencySurchargePercent;
+        private Integer cancelFreeMinutes;
+        private Integer cancelFreeScheduledHours;
+        private BigDecimal cancelFeeAssigned;
+        private BigDecimal cancelFeeOnTheWay;
+        private BigDecimal cancelFeeAtPickupPercent;
     }
 }

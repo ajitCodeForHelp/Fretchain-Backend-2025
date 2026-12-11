@@ -49,6 +49,8 @@ public class StoreOrderService {
     private final CouponUsageRepository couponUsageRepository;
     private final StoreFinanceService finance;
     private final WalletService walletService;
+    private final OrderNotifier notifier;
+    private final com.bt.fretchain.primary.service.DriverNotificationService driverPush;
 
     /** Time zone used for "open now". Empty = server default. */
     @Value("${marketplace.time-zone:}")
@@ -503,7 +505,9 @@ public class StoreOrderService {
     /** Gives back shop stock and the coupon use of an order that will not be delivered. */
     void releaseOrder(StoreOrder o) {
         offers.cancelOpen(o, "Order ended");
+        Driver assigned = o.getDriver();
         releaseDriver(o);
+        if (assigned != null) driverPush.sendOrderCancelled(assigned, o.getOrderNumber(), o.getStoreType() == StoreType.SHOP ? "SHOP" : "FOOD", o.getUuid());
         // the part paid from the wallet goes back (once: the refund has its own idempotency key)
         if (o.getWalletPaid() != null && o.getWalletPaid().signum() > 0 && o.getCustomer() != null) {
             SystemUser c = o.getCustomer();
@@ -511,6 +515,7 @@ public class StoreOrderService {
             walletService.post(w, WalletTxnType.REFUND, true, WalletBalanceType.AVAILABLE, o.getWalletPaid(), "REFUND",
                     new WalletService.OrderRef("STORE", o.getUuid(), o.getOrderNumber()), "Refund of " + o.getOrderNumber(),
                     "refund:STORE:" + o.getUuid(), null, null, "System", false);
+            notifier.refund(c, o.getOrderNumber(), o.getStoreType() == StoreType.SHOP ? "SHOP" : "FOOD", o.getUuid(), null, o.getWalletPaid(), null);
         }
         for (StoreOrderItem item : o.getItems()) {
             if (o.getStoreType() == StoreType.SHOP && item.getItemUuid() != null) {

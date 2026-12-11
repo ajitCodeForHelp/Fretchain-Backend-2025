@@ -15,4 +15,7 @@ public interface DriverNotificationService {
 
     /** The offer is no longer available (taken by another driver, expired, cancelled): the phone can dismiss it. */
     void sendOfferClosed(Driver driver, String assignmentUuid, String reason);
+
+    /** An order this driver had accepted was cancelled: the phone is told at once, so the driver does not drive on. */
+    void sendOrderCancelled(Driver driver, String orderNumber, String orderType, String orderUuid);
 }

@@ -80,6 +80,10 @@ public class Driver extends BaseEntity  {
     @Column(name = "available")
     private Boolean available = true;
 
+    /** How many accepted orders this driver cancelled (for staff to follow up). */
+    @Column(name = "cancelled_orders")
+    private Integer cancelledOrders = 0;
+
     @Column(name = "online_status")
     private Boolean onlineStatus = false;
 

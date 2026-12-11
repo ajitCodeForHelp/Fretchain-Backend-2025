@@ -63,4 +63,15 @@ public class FreightPricingSetting extends BaseEntity {
     @Column(name = "night_start_hour") private Integer nightStartHour = 22;
     @Column(name = "night_end_hour") private Integer nightEndHour = 5;
     @Column(name = "emergency_surcharge_percent", precision = 5, scale = 2) private BigDecimal emergencySurchargePercent;
+
+    // ---- cancellation by the customer after a driver has been assigned (empty = the standard value, 0 = no fee)
+    /** A customer may cancel free of charge for this many minutes after the driver accepted. */
+    @Column(name = "cancel_free_minutes") private Integer cancelFreeMinutes;
+    /** A scheduled order whose pickup is more than this many hours away can be cancelled free even with a driver assigned. */
+    @Column(name = "cancel_free_scheduled_hours") private Integer cancelFreeScheduledHours;
+    /** Flat fee once the driver is assigned (after the free minutes) / once the driver is on the way to the pickup. */
+    @Column(name = "cancel_fee_assigned", precision = 12, scale = 2) private BigDecimal cancelFeeAssigned;
+    @Column(name = "cancel_fee_on_the_way", precision = 12, scale = 2) private BigDecimal cancelFeeOnTheWay;
+    /** Once the driver has arrived at the pickup: this percentage of the order total (never less than the on-the-way fee). */
+    @Column(name = "cancel_fee_at_pickup_percent", precision = 5, scale = 2) private BigDecimal cancelFeeAtPickupPercent;
 }

@@ -75,6 +75,24 @@ public class OrderNotifier {
         if (body != null) send(o.getCustomer(), "Order " + o.getOrderNumber(), body, "FREIGHT", o.getUuid());
     }
 
+    /** A plain message to the customer about a freight order (for example: the driver changed). */
+    public void freightText(FreightOrder o, String body) {
+        send(o.getCustomer(), "Order " + o.getOrderNumber(), body, "FREIGHT", o.getUuid());
+    }
+
+    /** After a cancellation: what was charged and what went back to the wallet. */
+    public void refund(SystemUser customer, String orderNumber, String orderType, String orderUuid,
+                       java.math.BigDecimal fee, java.math.BigDecimal refunded, java.math.BigDecimal unpaid) {
+        java.math.BigDecimal f = fee == null ? java.math.BigDecimal.ZERO : fee;
+        java.math.BigDecimal r = refunded == null ? java.math.BigDecimal.ZERO : refunded;
+        java.math.BigDecimal u = unpaid == null ? java.math.BigDecimal.ZERO : unpaid;
+        StringBuilder b = new StringBuilder("Order cancelled.");
+        if (f.signum() > 0) b.append(" A cancellation fee of ").append(f.toBigInteger()).append(" XAF was charged.");
+        if (r.signum() > 0) b.append(' ').append(r.toBigInteger()).append(" XAF was returned to your wallet.");
+        if (u.signum() > 0) b.append(" A fee of ").append(u.toBigInteger()).append(" XAF is still due.");
+        send(customer, "Order " + orderNumber, b.toString(), orderType, orderUuid);
+    }
+
     // ---------------------------------------------------------------- sending
 
     private static String type(StoreOrder o) {

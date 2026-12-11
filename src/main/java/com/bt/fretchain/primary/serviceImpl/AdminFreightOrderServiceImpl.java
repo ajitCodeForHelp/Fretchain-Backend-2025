@@ -170,6 +170,13 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
             throw new BadRequestException("freight.order.parent.status");
         }
 
+        // "cancelled by the customer" (staff entering the customer's request) carries the same fee the customer would pay in the app;
+        // "cancelled by admin" or "by driver" is free for the customer. Worked out before the status changes.
+        java.math.BigDecimal cancelFee = java.math.BigDecimal.ZERO;
+        if (status == OrderStatus.CANCELLED_BY_CUSTOMER && !order.isTrip()) {
+            FreightFinanceService.CancelQuote q = freightFinance.cancelQuote(order);
+            if (q.allowed()) cancelFee = q.fee();
+        }
         order.setOrderStatus(status);
         order.setModifiedBy(user.getRecordId());
 
@@ -197,7 +204,7 @@ public class AdminFreightOrderServiceImpl implements AdminFreightOrderService {
 
         statusLogRepository.save(log);
         if (status == OrderStatus.DELIVERED) freightFinance.onDelivered(savedOrder);
-        else if (status == OrderStatus.CANCELLED_BY_ADMIN || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER) freightFinance.refundWallet(savedOrder);
+        else if (status == OrderStatus.CANCELLED_BY_ADMIN || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER) freightFinance.cancelOrder(savedOrder, cancelFee);
         notifier.freight(savedOrder, status);
         if (savedOrder.isTrip() && (status == OrderStatus.DELIVERED || status == OrderStatus.CANCELLED_BY_ADMIN
                 || status == OrderStatus.CANCELLED_BY_CUSTOMER || status == OrderStatus.CANCELLED_BY_DRIVER)) trips.onTripFinished(savedOrder);

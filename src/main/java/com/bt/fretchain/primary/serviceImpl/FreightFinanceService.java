@@ -45,6 +45,8 @@ public class FreightFinanceService {
     private final PaymentMethodService paymentMethods;
     private final FreightCouponService coupons;
     private final FleetDriverLedgerService fleetLedger;
+    private final OrderNotifier notifier;
+    private final com.bt.fretchain.primary.service.DriverNotificationService driverPush;
 
     /** What waiting cost at each place, from the measured times. */
     public record Waiting(int pickupMinutes, BigDecimal pickupCharge, int deliveryMinutes, BigDecimal deliveryCharge, BigDecimal vat) {
@@ -87,16 +89,127 @@ public class FreightFinanceService {
         coupons.release(o);
     }
 
+    // ---------------------------------------------------------------- cancellation
+
+    /**
+     * What it costs the customer to cancel right now. Standard for ride / delivery platforms: free until a driver is assigned,
+     * free for a few minutes after, a small flat fee while the driver is on the way, a share of the fare once the driver is at the
+     * pickup, and no cancelling in the app once loading has started (support decides). A scheduled order far from its pickup time
+     * stays free. The amounts are the admin's (Freight rates).
+     */
+    public record CancelQuote(boolean allowed, BigDecimal fee, String stage) { }
+
+    @Transactional(readOnly = true)
+    public CancelQuote cancelQuote(FreightOrder o) {
+        OrderStatus s = o.getOrderStatus();
+        if (o.getDriver() == null) {
+            return new CancelQuote(s == OrderStatus.PLACED || s == OrderStatus.DRIVER_REQUESTED, BigDecimal.ZERO, "NO_DRIVER");
+        }
+        if (s != OrderStatus.ACCEPTED && s != OrderStatus.PICKUP_STARTED && s != OrderStatus.PICKUP_ARRIVED) {
+            return new CancelQuote(false, BigDecimal.ZERO, "IN_PROGRESS");
+        }
+        FreightPricingService.CancelRules r = pricing.cancelRules();
+        LocalDateTime now = LocalDateTime.now();
+        if (o.getPickupType() == PickupType.SCHEDULED && o.getPickupDateTime() != null
+                && o.getPickupDateTime().isAfter(now.plusHours(r.freeScheduledHours()))) {
+            return new CancelQuote(true, BigDecimal.ZERO, "SCHEDULED_FAR");
+        }
+        BigDecimal total = nz(o.getTotalAmount());
+        BigDecimal fee;
+        String stage;
+        if (s == OrderStatus.ACCEPTED) {
+            LocalDateTime accepted = statusLogs.findByFreightOrderOrderByStatusTimeAsc(o).stream()
+                    .filter(l -> l.getOrderStatus() == OrderStatus.ACCEPTED && l.getStatusTime() != null)
+                    .map(FreightOrderStatusLog::getStatusTime).reduce((x, y) -> y).orElse(now);
+            if (!accepted.plusMinutes(r.freeMinutes()).isBefore(now)) return new CancelQuote(true, BigDecimal.ZERO, "FREE_WINDOW");
+            fee = r.feeAssigned();
+            stage = "ASSIGNED";
+        } else if (s == OrderStatus.PICKUP_STARTED) {
+            fee = r.feeOnTheWay();
+            stage = "ON_THE_WAY";
+        } else {
+            fee = r.feeOnTheWay().max(percentOf(total, r.feeAtPickupPercent()));
+            stage = "AT_PICKUP";
+        }
+        return new CancelQuote(true, xaf(fee.max(BigDecimal.ZERO).min(total)), stage);
+    }
+
+    /** What a cancellation did to the money: the fee kept, what went back to the wallet, what the wallet could not cover. */
+    public record CancelOutcome(BigDecimal fee, BigDecimal refunded, BigDecimal unpaid) { }
+
     /** The wallet part goes back when the order is cancelled (once: the refund has its own idempotency key). */
     @Transactional
     public void refundWallet(FreightOrder o) {
-        coupons.release(o);   // a cancelled order gives its coupon back
-        if (o.getWalletPaid() == null || o.getWalletPaid().signum() <= 0 || o.getCustomer() == null) return;
+        cancelOrder(o, BigDecimal.ZERO);
+    }
+
+    /**
+     * Cancels the money side of an order: the coupon and the wallet payment go back, less the cancellation fee when there is one.
+     * The fee is taken from what the customer paid, then from the wallet balance; the part nobody could collect is recorded on the
+     * order as owed. A collected fee is paid to the driver (or fleet owner) less Fretchain's commission. The driver is told.
+     */
+    @Transactional
+    public CancelOutcome cancelOrder(FreightOrder o, BigDecimal requestedFee) {
+        coupons.release(o);
         SystemUser c = o.getCustomer();
-        Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
-        wallets.post(w, WalletTxnType.REFUND, true, WalletBalanceType.AVAILABLE, o.getWalletPaid(), "REFUND",
-                new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber()), "Refund of " + o.getOrderNumber(),
-                "refund:FREIGHT:" + o.getUuid(), null, null, "System", false);
+        BigDecimal paid = nz(o.getWalletPaid());
+        BigDecimal fee = o.getDriver() == null || requestedFee == null ? BigDecimal.ZERO
+                : xaf(requestedFee).max(BigDecimal.ZERO).min(nz(o.getTotalAmount()));
+        WalletService.OrderRef ref = new WalletService.OrderRef("FREIGHT", o.getUuid(), o.getOrderNumber());
+        BigDecimal fromPaid = fee.min(paid);
+        BigDecimal takenExtra = BigDecimal.ZERO;
+        if (c != null && fee.subtract(fromPaid).signum() > 0) {
+            BigDecimal avail = wallets.availableOf(WalletOwnerType.CUSTOMER, c.getRecordId()).setScale(0, java.math.RoundingMode.DOWN).max(BigDecimal.ZERO);
+            takenExtra = fee.subtract(fromPaid).min(avail);
+            if (takenExtra.signum() > 0) {
+                Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
+                wallets.post(w, WalletTxnType.ORDER_PAYMENT, false, WalletBalanceType.AVAILABLE, takenExtra, "CANCELLATION_FEE", ref,
+                        "Cancellation fee " + o.getOrderNumber(), "cancelfee:FREIGHT:" + o.getUuid(), null, null, "System", false);
+            }
+        }
+        BigDecimal collected = fromPaid.add(takenExtra);
+        BigDecimal unpaid = fee.subtract(collected);
+        BigDecimal refund = paid.subtract(fromPaid);
+        if (refund.signum() > 0 && c != null) {
+            Wallet w = wallets.wallet(WalletOwnerType.CUSTOMER, c.getRecordId(), c.getUuid(), c.getFullName());
+            wallets.post(w, WalletTxnType.REFUND, true, WalletBalanceType.AVAILABLE, refund, "REFUND", ref, "Refund of " + o.getOrderNumber(),
+                    "refund:FREIGHT:" + o.getUuid(), null, null, "System", false);
+        }
+        if (collected.signum() > 0) payOutCancellationFee(o, collected, ref);
+        if (fee.signum() > 0 || o.getCancellationFee() != null) {
+            o.setCancellationFee(collected);
+            o.setCancellationFeeUnpaid(unpaid.signum() > 0 ? unpaid : null);
+        }
+        if (c != null && (refund.signum() > 0 || fee.signum() > 0)) {
+            notifier.refund(c, o.getOrderNumber(), "FREIGHT", o.getUuid(), collected, refund, unpaid);
+        }
+        if (o.getDriver() != null) driverPush.sendOrderCancelled(o.getDriver(), o.getOrderNumber(), "FREIGHT", o.getUuid());
+        return new CancelOutcome(collected, refund, unpaid.max(BigDecimal.ZERO));
+    }
+
+    /** The collected cancellation fee: the driver (or fleet owner) gets it less Fretchain's commission, the same split as a delivery. */
+    private void payOutCancellationFee(FreightOrder o, BigDecimal collected, WalletService.OrderRef ref) {
+        Driver driver = o.getDriver();
+        OrderFinancial f = snapshot(o);
+        BigDecimal pct = nz(f.getFreightCommissionPercent());
+        Wallet providerWallet;
+        if (driver == null) {
+            providerWallet = wallets.platform();
+        } else if (driver.getVendor() == null) {
+            providerWallet = wallets.wallet(WalletOwnerType.DRIVER, driver.getRecordId(), driver.getUuid(), driver.getFullName());
+        } else {
+            SystemUser v = driver.getVendor();
+            BigDecimal custom = vendorRepository.findByUser_RecordIdAndDeletedFalse(v.getRecordId()).map(VendorMaster::getCommissionPercentage).orElse(null);
+            if (custom != null) pct = custom;
+            providerWallet = wallets.wallet(WalletOwnerType.VENDOR, v.getRecordId(), v.getUuid(), v.getFullName());
+        }
+        FinanceCalculator.DeliverySplit split = FinanceCalculator.deliverySplit(collected, pct);
+        String key = "cancelfee-payout:FREIGHT:" + o.getUuid();
+        int hold = f.getHoldHours() == null ? 0 : f.getHoldHours();
+        wallets.earn(providerWallet, split.earning(), WalletTxnType.EARNING, "FREIGHT_CANCELLATION_FEE", ref,
+                "Cancellation fee " + o.getOrderNumber() + " (Fretchain commission " + pct.stripTrailingZeros().toPlainString() + "%)", key + ":earning", hold);
+        wallets.earn(wallets.platform(), split.commission(), WalletTxnType.COMMISSION, "FREIGHT_CANCELLATION_COMMISSION", ref,
+                "Cancellation fee commission " + o.getOrderNumber(), key + ":commission", 0);
     }
 
     // ---------------------------------------------------------------- waiting time

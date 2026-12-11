@@ -227,6 +227,45 @@ public class OfferService {
         afterOfferEnded(a, note);
     }
 
+    /**
+     * The driver who accepted a freight order cancels (flat tyre, breakdown ...): allowed until loading starts. The order goes back
+     * to "placed" without the driver, the driver is free again (and counted), the customer is told, and in AUTO mode the next
+     * drivers are asked at once (not the one who cancelled). In MANUAL mode staff see an order without a driver.
+     */
+    @Transactional
+    public void driverCancel(Driver driver, String orderUuid, String reason) {
+        if (reason == null || reason.isBlank()) throw new BadRequestException("driver.cancel.reason.required");
+        FreightOrder o = freightOrders.findByUuidAndDeletedFalse(orderUuid).orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
+        if (o.getDriver() == null || !o.getDriver().getRecordId().equals(driver.getRecordId())) throw new ResourceNotFoundException("record.notfound");
+        OrderStatus s = o.getOrderStatus();
+        if (o.isTrip() || o.isTripParent() || !(s == OrderStatus.ACCEPTED || s == OrderStatus.PICKUP_STARTED || s == OrderStatus.PICKUP_ARRIVED)) {
+            throw new BadRequestException("driver.cancel.notallowed");
+        }
+        String why = reason.trim();
+        offers.findByFreightOrderRecordIdAndDeletedFalse(o.getRecordId()).stream()
+                .filter(a -> a.getAssignmentStatus() == DriverAssignmentStatus.ACCEPTED && a.getDriver().getRecordId().equals(driver.getRecordId()))
+                .forEach(a -> {
+                    a.setAssignmentStatus(DriverAssignmentStatus.REJECTED);   // so this driver is not asked for the order again
+                    a.setRejectionReason("Cancelled by the driver: " + why);
+                    a.setRespondedAt(LocalDateTime.now());
+                    offers.save(a);
+                });
+        o.setDriver(null);
+        o.setOrderStatus(OrderStatus.PLACED);
+        o.setModifiedBy(driver.getRecordId());
+        freightOrders.save(o);
+        freightLog(o, "Driver " + driver.getFullName() + " cancelled: " + why, OrderStatus.PLACED);
+        driver.setAvailable(true);
+        driver.setCancelledOrders((driver.getCancelledOrders() == null ? 0 : driver.getCancelledOrders()) + 1);
+        drivers.save(driver);
+        notifier.freightText(o, "Your driver cancelled. We are finding you another driver.");
+        boolean later = o.getPickupType() == com.bt.fretchain.primary.pojo.enums.PickupType.SCHEDULED && o.getPickupDateTime() != null
+                && o.getPickupDateTime().isAfter(LocalDateTime.now().plusMinutes(dispatch.settings().getFreightScheduleLeadMinutes()));
+        if (!later && dispatch.settings().getFreightMode() == AssignmentMode.AUTO) {
+            dispatchNext(o);
+        }
+    }
+
     // ================================================================ expiry (every 5 seconds)
 
     @Scheduled(fixedDelay = 5000, initialDelay = 15000)

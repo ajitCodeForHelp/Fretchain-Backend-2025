@@ -230,6 +230,9 @@ public class FreightPricingService {
         d.setDangerousGoodsSurcharge(r.getDangerousGoodsSurcharge()); d.setTemperatureSurcharge(r.getTemperatureSurcharge());
         d.setNightSurchargePercent(r.getNightSurchargePercent()); d.setNightStartHour(r.getNightStartHour()); d.setNightEndHour(r.getNightEndHour());
         d.setEmergencySurchargePercent(r.getEmergencySurchargePercent());
+        CancelRules c = cancelRules(r);       // the form shows the values in force, so the standard ones are visible
+        d.setCancelFreeMinutes(c.freeMinutes()); d.setCancelFreeScheduledHours(c.freeScheduledHours());
+        d.setCancelFeeAssigned(c.feeAssigned()); d.setCancelFeeOnTheWay(c.feeOnTheWay()); d.setCancelFeeAtPickupPercent(c.feeAtPickupPercent());
         return d;
     }
 
@@ -242,13 +245,17 @@ public class FreightPricingService {
                 d.getDangerousGoodsSurcharge(), d.getTemperatureSurcharge()}) {
             if (m != null && m.signum() < 0) throw new BadRequestException("finance.amount.invalid");
         }
+        for (BigDecimal m : new BigDecimal[]{d.getCancelFeeAssigned(), d.getCancelFeeOnTheWay()}) {
+            if (m != null && m.signum() < 0) throw new BadRequestException("finance.amount.invalid");
+        }
+        if (d.getCancelFeeAtPickupPercent() != null && (d.getCancelFeeAtPickupPercent().signum() < 0 || d.getCancelFeeAtPickupPercent().compareTo(BigDecimal.valueOf(100)) > 0)) throw new BadRequestException("discount.percentage.invalid");
         for (BigDecimal pct : new BigDecimal[]{d.getNightSurchargePercent(), d.getEmergencySurchargePercent()}) {
             if (pct != null && (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(1000)) > 0)) throw new BadRequestException("discount.percentage.invalid");
         }
         for (Integer h : new Integer[]{d.getNightStartHour(), d.getNightEndHour()}) {
             if (h != null && (h < 0 || h > 23)) throw new BadRequestException("freight.hour.invalid");
         }
-        for (Integer m : new Integer[]{d.getPickupFreeMinutes(), d.getDeliveryFreeMinutes(), d.getWaitingMaxMinutes()}) {
+        for (Integer m : new Integer[]{d.getPickupFreeMinutes(), d.getDeliveryFreeMinutes(), d.getWaitingMaxMinutes(), d.getCancelFreeMinutes(), d.getCancelFreeScheduledHours()}) {
             if (m != null && m < 0) throw new BadRequestException("finance.amount.invalid");
         }
         if (d.getInsurancePercentage() != null && (d.getInsurancePercentage().signum() < 0 || d.getInsurancePercentage().compareTo(BigDecimal.valueOf(100)) > 0)) throw new BadRequestException("discount.percentage.invalid");
@@ -266,6 +273,8 @@ public class FreightPricingService {
         r.setDangerousGoodsSurcharge(d.getDangerousGoodsSurcharge()); r.setTemperatureSurcharge(d.getTemperatureSurcharge());
         r.setNightSurchargePercent(d.getNightSurchargePercent()); r.setNightStartHour(d.getNightStartHour()); r.setNightEndHour(d.getNightEndHour());
         r.setEmergencySurchargePercent(d.getEmergencySurchargePercent());
+        r.setCancelFreeMinutes(d.getCancelFreeMinutes()); r.setCancelFreeScheduledHours(d.getCancelFreeScheduledHours());
+        r.setCancelFeeAssigned(d.getCancelFeeAssigned()); r.setCancelFeeOnTheWay(d.getCancelFeeOnTheWay()); r.setCancelFeeAtPickupPercent(d.getCancelFeeAtPickupPercent());
         if (r.getRecordId() == null) r.setCreatedBy(actor.getRecordId());
         r.setModifiedBy(actor.getRecordId());
         settingRepository.save(r);
@@ -315,5 +324,26 @@ public class FreightPricingService {
         to.setNightStartHour(from.getNightStartHour());
         to.setNightEndHour(from.getNightEndHour());
         to.setEmergencySurchargePercent(from.getEmergencySurchargePercent());
+        to.setCancelFreeMinutes(from.getCancelFreeMinutes());
+        to.setCancelFreeScheduledHours(from.getCancelFreeScheduledHours());
+        to.setCancelFeeAssigned(from.getCancelFeeAssigned());
+        to.setCancelFeeOnTheWay(from.getCancelFeeOnTheWay());
+        to.setCancelFeeAtPickupPercent(from.getCancelFeeAtPickupPercent());
+    }
+
+    /** What a customer pays to cancel once a driver is assigned. A setting left empty uses the standard value; 0 means no fee. */
+    public record CancelRules(int freeMinutes, int freeScheduledHours, BigDecimal feeAssigned, BigDecimal feeOnTheWay, BigDecimal feeAtPickupPercent) { }
+
+    public CancelRules cancelRules() {
+        return cancelRules(settingRepository.findTopByOrderByRecordIdAsc().orElseGet(FreightPricingSetting::new));
+    }
+
+    private static CancelRules cancelRules(FreightPricingSetting r) {
+        return new CancelRules(
+                r.getCancelFreeMinutes() == null ? 5 : r.getCancelFreeMinutes(),
+                r.getCancelFreeScheduledHours() == null ? 2 : r.getCancelFreeScheduledHours(),
+                r.getCancelFeeAssigned() == null ? BigDecimal.valueOf(1000) : r.getCancelFeeAssigned(),
+                r.getCancelFeeOnTheWay() == null ? BigDecimal.valueOf(2000) : r.getCancelFeeOnTheWay(),
+                r.getCancelFeeAtPickupPercent() == null ? BigDecimal.valueOf(25) : r.getCancelFeeAtPickupPercent());
     }
 }

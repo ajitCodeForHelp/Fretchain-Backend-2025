@@ -53,6 +53,7 @@ public class CustomerFreightTrackService {
     private final FreightOrderParcelDetailRepository parcelDetails;
     private final FreightFinanceService freightFinance;
     private final FreightTripService trips;
+    private final DriverRepository driverRepository;
 
     @Transactional(readOnly = true)
     public DataTableResponsePacket<Card> list(ListRequest req, SystemUser customer) {
@@ -107,7 +108,14 @@ public class CustomerFreightTrackService {
             e.setAt(l.getStatusTime() != null ? l.getStatusTime() : l.getCreatedAt());
             t.getTimeline().add(e);
         }
-        t.setCancellable(o.getDriver() == null && (o.getOrderStatus() == OrderStatus.PLACED || o.getOrderStatus() == OrderStatus.DRIVER_REQUESTED));
+        if (o.isTripParent() || o.isTrip()) {
+            t.setCancellable(o.getDriver() == null && (o.getOrderStatus() == OrderStatus.PLACED || o.getOrderStatus() == OrderStatus.DRIVER_REQUESTED));
+        } else {
+            FreightFinanceService.CancelQuote q = freightFinance.cancelQuote(o);
+            t.setCancellable(q.allowed());
+            t.setCancelFee(q.allowed() ? q.fee() : null);
+            t.setCancelStage(q.stage());
+        }
         // the driver's position is shared with the customer only while the order is on the road
         if (o.getDriver() != null && o.getOrderStatus() != OrderStatus.DELIVERED && o.getDriver().getCurrentLat() != null
                 && o.getOrderStatus().ordinal() >= OrderStatus.PICKUP_STARTED.ordinal()) {
@@ -138,18 +146,26 @@ public class CustomerFreightTrackService {
             trips.cancelByCustomer(o, reason, customer);
             return track(uuid, customer);
         }
-        if (o.getDriver() != null || !(o.getOrderStatus() == OrderStatus.PLACED || o.getOrderStatus() == OrderStatus.DRIVER_REQUESTED)) {
+        FreightFinanceService.CancelQuote q = o.isTrip() ? new FreightFinanceService.CancelQuote(false, java.math.BigDecimal.ZERO, "TRIP") : freightFinance.cancelQuote(o);
+        if (!q.allowed()) {
             throw new BadRequestException("freight.cancel.notallowed");
         }
         offers.cancelOpen(o, "Order cancelled by the customer");
+        Driver driver = o.getDriver();
         o.setOrderStatus(OrderStatus.CANCELLED_BY_CUSTOMER);
         o.setModifiedBy(customer.getRecordId());
+        // the cancellation fee (if any) is taken from the payment and paid to the driver; the rest goes back to the wallet
+        FreightFinanceService.CancelOutcome out = freightFinance.cancelOrder(o, q.fee());
         orders.save(o);
-        freightFinance.refundWallet(o);
+        if (driver != null) {                         // the driver is free again
+            driver.setAvailable(true);
+            driverRepository.save(driver);
+        }
         FreightOrderStatusLog l = new FreightOrderStatusLog();
         l.setFreightOrder(o);
         l.setOrderStatus(OrderStatus.CANCELLED_BY_CUSTOMER);
-        l.setRemarks(reason == null || reason.isBlank() ? "Cancelled by the customer" : reason.trim());
+        l.setRemarks((reason == null || reason.isBlank() ? "Cancelled by the customer" : reason.trim())
+                + (out.fee().signum() > 0 ? " (cancellation fee " + out.fee().toBigInteger() + " XAF" + (out.unpaid().signum() > 0 ? ", " + out.unpaid().toBigInteger() + " XAF still due" : "") + ")" : ""));
         l.setUpdatedBy(customer);
         l.setStatusTime(LocalDateTime.now());
         logs.save(l);
