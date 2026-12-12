@@ -16,6 +16,8 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
+import jakarta.annotation.PostConstruct;
 
 /**
  * Orange Money Cameroon "merchant payment" API (USSD push / funds call):
@@ -34,6 +36,10 @@ public class OrangeMoneyClient {
     public static class OrangeMoneyException extends RuntimeException {
         public OrangeMoneyException(String message) {
             super(message);
+        }
+
+        public OrangeMoneyException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -61,6 +67,52 @@ public class OrangeMoneyClient {
     private String cachedToken;
     private long tokenValidUntilMs;
 
+    // ---------------------------------------------------------------- logging (everything an operator needs, nothing secret)
+
+    private static final String TAG = "[OrangeMoney] ";
+    /** Values of these JSON keys are replaced by *** in every log line. */
+    private static final Pattern SECRET_JSON = Pattern.compile(
+            "(\"(?:pin|password|access_token|refresh_token|token|x-auth-token|authorization|client_secret|secret)\"\\s*:\\s*\")([^\"]*)(\")", Pattern.CASE_INSENSITIVE);
+
+    /** Phone numbers inside a body are shortened to their last 4 digits. */
+    private static final Pattern PHONE_JSON = Pattern.compile("(\"(?:subscriberMsisdn|channelUserMsisdn|msisdn)\"\\s*:\\s*\")(\\d*?)(\\d{4})(\")", Pattern.CASE_INSENSITIVE);
+
+    /** A body for the log: secrets hidden, phone numbers shortened, cut after 2000 characters. */
+    static String redact(String body) {
+        if (body == null) return "null";
+        String r = SECRET_JSON.matcher(body).replaceAll("$1***$3");
+        r = PHONE_JSON.matcher(r).replaceAll("$1****$3$4");
+        return r.length() > 2000 ? r.substring(0, 2000) + "...(" + r.length() + " chars)" : r;
+    }
+
+    /** A phone number for the log: only the last 4 digits. */
+    static String phone(String m) {
+        if (m == null) return "null";
+        return m.length() <= 4 ? "****" : "*".repeat(m.length() - 4) + m.substring(m.length() - 4);
+    }
+
+    private static String set(String v) {
+        return blank(v) ? "NOT SET" : "set (" + v.trim().length() + " characters)";
+    }
+
+    @PostConstruct
+    void logConfiguration() {
+        StringBuilder missing = new StringBuilder();
+        if (!enabled) missing.append(" ORANGE_MONEY_ENABLED=false");
+        if (blank(tokenUrl)) missing.append(" token-url");
+        if (blank(baseUrl)) missing.append(" base-url");
+        if (blank(username)) missing.append(" username");
+        if (blank(password)) missing.append(" password");
+        if (blank(channelMsisdn)) missing.append(" channel-msisdn");
+        if (blank(pin)) missing.append(" pin");
+        if (blank(xAuthToken)) missing.append(" x-auth-token");
+        log.info("{}configuration: enabled={} tokenUrl={} baseUrl={} notifUrl={} timeout={}s username={} password={} channelMsisdn={} pin={} xAuthToken={}",
+                TAG, enabled, tokenUrl, base(), blank(notifUrl) ? "(empty: Orange will not call back, we poll)" : notifUrl, timeoutSeconds,
+                set(username), set(password), phone(channelMsisdn), set(pin), set(xAuthToken));
+        if (missing.length() > 0) log.warn("{}NOT ready to take payments. Missing / off:{}", TAG, missing);
+        else log.info("{}ready to take payments", TAG);
+    }
+
     public boolean isConfigured() {
         return enabled && !blank(tokenUrl) && !blank(baseUrl) && !blank(username) && !blank(password)
                 && !blank(channelMsisdn) && !blank(pin) && !blank(xAuthToken);
@@ -75,10 +127,15 @@ public class OrangeMoneyClient {
 
     /** Starts a merchant payment and sends the prompt to the payer's phone. Returns the payToken. */
     public String requestPayment(String orderId, String subscriberMsisdn, long amount, String description) {
-        String payToken = text(dataOf(post(base() + "/mp/init", null)), "payToken");
+        long t0 = System.currentTimeMillis();
+        log.info("{}PAYMENT START orderId={} amount={} subscriber={}", TAG, orderId, amount, phone(subscriberMsisdn));
+        log.info("{}step 1/2 init: asking Orange for a payToken", TAG);
+        String payToken = text(dataOf(post("init", base() + "/mp/init", null)), "payToken");
         if (blank(payToken)) {
+            log.error("{}step 1/2 init FAILED: Orange did not return a payToken (orderId={})", TAG, orderId);
             throw new OrangeMoneyException("Orange Money did not return a payToken");
         }
+        log.info("{}step 1/2 init OK: payToken={}", TAG, payToken);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("orderId", orderId);
         body.put("channelUserMsisdn", channelMsisdn);
@@ -88,17 +145,23 @@ public class OrangeMoneyClient {
         body.put("subscriberMsisdn", subscriberMsisdn);
         body.put("notifUrl", notifUrl);
         body.put("payToken", payToken);
-        post(base() + "/mp/pay", body);
+        log.info("{}step 2/2 pay: sending the prompt to {} (channel {}, notifUrl {})", TAG, phone(subscriberMsisdn), phone(channelMsisdn),
+                blank(notifUrl) ? "(empty)" : notifUrl);
+        post("pay", base() + "/mp/pay", body);
+        log.info("{}PAYMENT REQUEST ACCEPTED payToken={} orderId={} in {} ms: the customer now has the prompt on the phone", TAG, payToken, orderId,
+                System.currentTimeMillis() - t0);
         return payToken;
     }
 
     /** The state of a payment, straight from Orange (the only thing a credit may rely on). */
     public PaymentState status(String payToken) {
-        JsonNode root = post(base() + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8), null);
+        log.info("{}status check: payToken={}", TAG, payToken);
+        JsonNode root = post("status", base() + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8), null);
         JsonNode d = dataOf(root);
         String status = text(d, "status");
         String message = firstNonBlank(text(d, "txnmessage"), text(d, "confirmtxnmessage"), text(root, "message"));
         if ("null".equalsIgnoreCase(message)) message = null;
+        log.info("{}status result: payToken={} status={} message={}", TAG, payToken, status == null ? "UNKNOWN" : status.trim().toUpperCase(), message);
         return new PaymentState(status == null ? "UNKNOWN" : status.trim().toUpperCase(), message, null);
     }
 
@@ -106,8 +169,11 @@ public class OrangeMoneyClient {
 
     private synchronized String token() {
         if (cachedToken != null && System.currentTimeMillis() < tokenValidUntilMs) {
+            log.info("{}token: using the saved access token (valid for {} more seconds)", TAG, (tokenValidUntilMs - System.currentTimeMillis()) / 1000);
             return cachedToken;
         }
+        long t0 = System.currentTimeMillis();
+        log.info("{}token: asking for a new access token at {}", TAG, tokenUrl);
         try {
             String basic = Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
             HttpRequest req = HttpRequest.newBuilder(URI.create(tokenUrl))
@@ -116,57 +182,79 @@ public class OrangeMoneyClient {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials"))
                     .build();
+            log.info("{}token: -> POST {} headers=[Authorization=Basic ***, Content-Type=application/x-www-form-urlencoded] body=grant_type=client_credentials", TAG, tokenUrl);
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            log.info("{}token: <- HTTP {} in {} ms traceId={} body={}", TAG, res.statusCode(), System.currentTimeMillis() - t0,
+                    res.headers().firstValue("x-wso2-traceid").orElse("-"), redact(res.body()));
             if (res.statusCode() / 100 != 2) {
+                log.error("{}token: REFUSED by Orange (HTTP {}). Check username / password and the token address.", TAG, res.statusCode());
                 throw new OrangeMoneyException("Orange Money token request refused (HTTP " + res.statusCode() + ")");
             }
             JsonNode root = mapper.readTree(res.body());
             JsonNode t = root.has("access_token") ? root : root.path("succès");
             String access = text(t, "access_token");
-            if (blank(access)) throw new OrangeMoneyException("Orange Money returned no access token");
+            if (blank(access)) {
+                log.error("{}token: Orange answered OK but with no access_token", TAG);
+                throw new OrangeMoneyException("Orange Money returned no access token");
+            }
             long ttl = t.path("expires_in").asLong(3600);
             cachedToken = access;
             tokenValidUntilMs = System.currentTimeMillis() + Math.max(30, ttl - 60) * 1000L;   // renew a minute early
+            log.info("{}token: OK, new access token saved (Orange says it lives {} s)", TAG, ttl);
             return cachedToken;
         } catch (OrangeMoneyException e) {
             throw e;
         } catch (Exception e) {
             // the reason (for example "PKIX path building failed" = the server does not trust Orange's certificate) helps the
             // operator and holds no secret: it goes to the log, never to the customer
-            log.warn("Orange Money token request failed: {}: {}", e.getClass().getSimpleName(), e.getMessage());
-            Throwable root = e.getCause();
-            if (root != null) log.warn("  caused by {}: {}", root.getClass().getSimpleName(), root.getMessage());
-            throw new OrangeMoneyException("Orange Money token request failed: " + e.getClass().getSimpleName());
+            log.error("{}token: request FAILED after {} ms: {}: {}", TAG, System.currentTimeMillis() - t0, e.getClass().getName(), e.getMessage(), e);
+            for (Throwable c = e.getCause(); c != null; c = c.getCause()) {
+                log.error("{}token:   caused by {}: {}", TAG, c.getClass().getName(), c.getMessage());
+            }
+            throw new OrangeMoneyException("Orange Money token request failed: " + e.getClass().getSimpleName(), e);
         }
     }
 
-    private JsonNode post(String url, Map<String, Object> body) {
+    private JsonNode post(String step, String url, Map<String, Object> body) {
         for (int attempt = 0; attempt < 2; attempt++) {
+            long t0 = System.currentTimeMillis();
             try {
                 HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(timeoutSeconds))
                         .header("Authorization", "Bearer " + token())
                         .header("X-AUTH-TOKEN", xAuthToken);
+                String json = null;
                 if (body != null) {
-                    b.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)));
+                    json = mapper.writeValueAsString(body);
+                    b.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json));
                 } else {
                     b.POST(HttpRequest.BodyPublishers.noBody());
                 }
+                log.info("{}{}: -> POST {} (attempt {}/2) headers=[Authorization=Bearer ***, X-AUTH-TOKEN=***{}] body={}", TAG, step, url, attempt + 1,
+                        body != null ? ", Content-Type=application/json" : "", json == null ? "(none)" : redact(json));
                 HttpResponse<String> res = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+                log.info("{}{}: <- HTTP {} in {} ms traceId={} body={}", TAG, step, res.statusCode(), System.currentTimeMillis() - t0,
+                        res.headers().firstValue("x-wso2-traceid").orElse("-"), redact(res.body()));
                 if (res.statusCode() == 401 && attempt == 0) {
+                    log.warn("{}{}: Orange refused the access token (401): getting a new one and trying once more", TAG, step);
                     synchronized (this) { cachedToken = null; }     // the token was refused: get a new one once
                     continue;
                 }
                 if (res.statusCode() / 100 != 2) {
-                    log.warn("Orange Money {} answered HTTP {}", url.replaceAll("^https?://[^/]+", ""), res.statusCode());
+                    log.error("{}{}: REFUSED by Orange: HTTP {} on {} body={}", TAG, step, res.statusCode(), url.replaceAll("^https?://[^/]+", ""), redact(res.body()));
                     throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")");
                 }
                 return res.body() == null || res.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(res.body());
             } catch (OrangeMoneyException e) {
                 throw e;
             } catch (Exception e) {
-                throw new OrangeMoneyException("Orange Money is not reachable: " + e.getClass().getSimpleName());
+                log.error("{}{}: request FAILED after {} ms: {}: {}", TAG, step, System.currentTimeMillis() - t0, e.getClass().getName(), e.getMessage(), e);
+                for (Throwable c = e.getCause(); c != null; c = c.getCause()) {
+                    log.error("{}{}:   caused by {}: {}", TAG, step, c.getClass().getName(), c.getMessage());
+                }
+                throw new OrangeMoneyException("Orange Money is not reachable: " + e.getClass().getSimpleName(), e);
             }
         }
+        log.error("{}{}: Orange refused the access token twice", TAG, step);
         throw new OrangeMoneyException("Orange Money refused the access token");
     }
 

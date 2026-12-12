@@ -27,7 +27,10 @@ public class OrangeMoneyNotifyController {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @PostMapping("/notify")
-    public ResponseEntity<Map<String, Object>> notifyChange(@RequestBody(required = false) String body) {
+    public ResponseEntity<Map<String, Object>> notifyChange(@RequestBody(required = false) String body, jakarta.servlet.http.HttpServletRequest request) {
+        String shown = body == null ? "(empty)" : body.replaceAll("(?i)(\"(?:pin|password|access_token|token|authorization)\"\\s*:\\s*\")[^\"]*(\")", "$1***$2");
+        log.info("[OrangeMoney] CALLBACK received from {} ({} bytes): {}", request.getRemoteAddr(), body == null ? 0 : body.length(),
+                shown.length() > 2000 ? shown.substring(0, 2000) + "..." : shown);
         try {
             if (body != null && body.length() < 20_000) {
                 JsonNode root = mapper.readTree(body);
@@ -35,7 +38,7 @@ public class OrangeMoneyNotifyController {
                 payments.onNotification(token);
             }
         } catch (Exception e) {
-            log.debug("Ignored an Orange Money notification: {}", e.getMessage());
+            log.warn("[OrangeMoney] CALLBACK ignored: could not read it ({}: {})", e.getClass().getSimpleName(), e.getMessage());
         }
         return ResponseEntity.ok(Map.of("received", true));
     }

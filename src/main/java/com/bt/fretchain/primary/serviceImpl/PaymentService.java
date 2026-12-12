@@ -78,15 +78,19 @@ public class PaymentService {
     /** Sends the Orange Money prompt to the customer's phone. Not transactional: the record is saved before Orange is called. */
     public FinanceDTO.PaymentView startTopup(SystemUser customer, FinanceDTO.TopupRequest req) {
         requireCustomer(customer);
+        log.info("[Payment] TOP-UP REQUEST customer={} amount={} number={}", customer.getRecordId(), req.getAmount(), maskPhone(req.getMsisdn()));
         if (!orange.isConfigured()) {
+            log.warn("[Payment] top-up refused: Orange Money is not configured / not enabled on this server (see the [OrangeMoney] configuration line at start-up)");
             throw new BadRequestException("payment.unavailable");
         }
         if (req.getAmount() == null || req.getAmount().compareTo(BigDecimal.valueOf(minTopup)) < 0
                 || req.getAmount().compareTo(BigDecimal.valueOf(maxTopup)) > 0 || req.getAmount().stripTrailingZeros().scale() > 0) {
+            log.warn("[Payment] top-up refused: amount {} is outside {}..{} or not a whole number", req.getAmount(), minTopup, maxTopup);
             throw new BadRequestException("payment.amount.invalid");
         }
         String msisdn = normalizeMsisdn(req.getMsisdn());
         if (msisdn == null) {
+            log.warn("[Payment] top-up refused: number {} is not a 9-digit Cameroon number starting with 6", maskPhone(req.getMsisdn()));
             throw new BadRequestException("payment.msisdn.invalid");
         }
         if (payments.countByCustomer_RecordIdAndStatusIn(customer.getRecordId(), OPEN) > 0) {
@@ -95,10 +99,12 @@ public class PaymentService {
                 if (OPEN.contains(open.getStatus())) reconcile(open);
             }
             if (payments.countByCustomer_RecordIdAndStatusIn(customer.getRecordId(), OPEN) > 0) {
+                log.warn("[Payment] top-up refused: customer {} still has an open payment", customer.getRecordId());
                 throw new BadRequestException("payment.pending.exists");
             }
         }
         if (payments.countByCustomer_RecordIdAndCreatedAtAfter(customer.getRecordId(), LocalDateTime.now().minusHours(1)) >= MAX_ATTEMPTS_PER_HOUR) {
+            log.warn("[Payment] top-up refused: customer {} made {} attempts in the last hour", customer.getRecordId(), MAX_ATTEMPTS_PER_HOUR);
             throw new BadRequestException("payment.toomany");
         }
 
@@ -110,14 +116,17 @@ public class PaymentService {
         t.setExpiresAt(LocalDateTime.now().plusMinutes(EXPIRY_MINUTES));
         t.setCreatedBy(customer.getRecordId());
         t = payments.save(t);
+        log.info("[Payment] top-up {} saved (CREATED): amount={} number={} expires {}. Calling Orange now.", t.getReference(), t.getAmount(), maskPhone(msisdn), t.getExpiresAt());
         try {
             String payToken = orange.requestPayment(t.getReference(), msisdn, req.getAmount().longValue(), "Fretchain wallet top-up " + t.getReference());
             t.setPayToken(payToken);
             t.setStatus(PaymentStatus.PENDING);
             t.setProviderStatus("PENDING");
             payments.save(t);
+            log.info("[Payment] top-up {} is PENDING at Orange (payToken={}). The customer must approve on the phone.", t.getReference(), payToken);
         } catch (OrangeMoneyException e) {
-            log.warn("Top-up {} could not be started: {}", t.getReference(), e.getMessage());
+            log.error("[Payment] top-up {} could NOT be started: {} (cause: {})", t.getReference(), e.getMessage(),
+                    e.getCause() == null ? "-" : e.getCause().getClass().getName() + ": " + e.getCause().getMessage());
             t.setStatus(PaymentStatus.FAILED);
             t.setMessage("Orange Money could not send the request. Please try again.");
             t.setCompletedAt(LocalDateTime.now());
@@ -135,6 +144,7 @@ public class PaymentService {
         PaymentTransaction t = payments.findByReference(reference)
                 .filter(x -> x.getCustomer().getRecordId().equals(customer.getRecordId()))
                 .orElseThrow(() -> new ResourceNotFoundException("record.notfound"));
+        log.info("[Payment] status poll from the app for {} (now {})", reference, t.getStatus());
         return view(reconcile(t));
     }
 
@@ -158,12 +168,14 @@ public class PaymentService {
             PaymentTransaction fresh = payments.findById(t.getRecordId()).orElse(t);
             if (Boolean.TRUE.equals(fresh.getCredited())) return fresh;
             PaymentState st;
+            log.info("[Payment] reconcile {}: our status {}, asking Orange (payToken={})", fresh.getReference(), fresh.getStatus(), fresh.getPayToken());
             try {
                 st = orange.status(fresh.getPayToken());
             } catch (OrangeMoneyException e) {
-                log.warn("Could not check payment {}: {}", fresh.getReference(), e.getMessage());
+                log.error("[Payment] reconcile {}: could not ask Orange: {} (will try again at the next check)", fresh.getReference(), e.getMessage());
                 return fresh;                       // try again at the next poll
             }
+            log.info("[Payment] reconcile {}: Orange says {} ({})", fresh.getReference(), st.status(), st.message());
             fresh.setProviderStatus(st.status());
             if (st.successful()) {
                 credit(fresh);
@@ -182,6 +194,7 @@ public class PaymentService {
     }
 
     private void close(PaymentTransaction t, PaymentStatus status, String message) {
+        log.info("[Payment] {} closed as {}: {}", t.getReference(), status, message);
         t.setStatus(status);
         t.setMessage(message);
         t.setCompletedAt(LocalDateTime.now());
@@ -206,7 +219,8 @@ public class PaymentService {
         t.setCredited(true);
         t.setMessage(null);
         t.setCompletedAt(LocalDateTime.now());
-        log.info("Top-up {} credited: {}", t.getReference(), t.getAmount());
+        log.info("[Payment] TOP-UP CREDITED {}: {} XAF added to the wallet of customer {}", t.getReference(), t.getAmount(),
+                t.getCustomer() == null ? "?" : t.getCustomer().getRecordId());
     }
 
     // ---------------------------------------------------------------- admin
@@ -262,11 +276,12 @@ public class PaymentService {
         if (!orange.isConfigured()) return;
         List<PaymentTransaction> list = payments.findTop50ByStatusInAndCreatedAtAfterOrderByCreatedAtAsc(
                 EnumSet.of(PaymentStatus.CREATED, PaymentStatus.PENDING, PaymentStatus.EXPIRED), LocalDateTime.now().minusHours(6));
+        if (!list.isEmpty()) log.info("[Payment] background check: {} open payment(s) to ask Orange about", list.size());
         for (PaymentTransaction t : list) {
             try {
                 reconcile(t);
             } catch (Exception e) {
-                log.warn("Reconcile of {} failed: {}", t.getReference(), e.getMessage());
+                log.error("[Payment] background check of {} failed: {}", t.getReference(), e.getMessage(), e);
             }
         }
     }
@@ -276,8 +291,17 @@ public class PaymentService {
      * comes from Orange's status API. Unknown tokens are ignored.
      */
     public void onNotification(String payToken) {
-        if (payToken == null || payToken.isBlank() || payToken.length() > 60) return;
-        payments.findByPayToken(payToken.trim()).ifPresent(this::reconcile);
+        if (payToken == null || payToken.isBlank() || payToken.length() > 60) {
+            log.warn("[Payment] Orange notification ignored: no usable payToken ({})", payToken == null ? "none" : "length " + payToken.length());
+            return;
+        }
+        var found = payments.findByPayToken(payToken.trim());
+        if (found.isEmpty()) {
+            log.warn("[Payment] Orange notification for an unknown payToken {} ignored", payToken.trim());
+            return;
+        }
+        log.info("[Payment] Orange notification matched payment {} (payToken {}): checking its real status", found.get().getReference(), payToken.trim());
+        reconcile(found.get());
     }
 
     // ---------------------------------------------------------------- helpers
@@ -295,6 +319,12 @@ public class PaymentService {
         v.setExpiresAt(t.getExpiresAt());
         v.setWaiting(OPEN.contains(t.getStatus()));
         return v;
+    }
+
+    private static String maskPhone(String m) {
+        if (m == null) return "null";
+        String d = m.replaceAll("[^0-9]", "");
+        return d.length() <= 4 ? "****" : "*".repeat(d.length() - 4) + d.substring(d.length() - 4);
     }
 
     static String normalizeMsisdn(String raw) {
