@@ -63,6 +63,8 @@ public class OrangeMoneyClient {
     @Value("${orange.money.x-auth-token:}") private String xAuthToken;
     @Value("${orange.money.notif-url:}") private String notifUrl;
     @Value("${orange.money.timeout-seconds:20}") private int timeoutSeconds;
+    /** true = print Orange's replies exactly as received (all headers, whole body, phone numbers in full). Only secrets stay hidden. For finding problems. */
+    @Value("${orange.money.log-raw:false}") private boolean logRaw;
 
     private String cachedToken;
     private long tokenValidUntilMs;
@@ -73,6 +75,18 @@ public class OrangeMoneyClient {
     /** Values of these JSON keys are replaced by *** in every log line. */
     private static final Pattern SECRET_JSON = Pattern.compile(
             "(\"(?:pin|password|access_token|refresh_token|token|x-auth-token|authorization|client_secret|secret)\"\\s*:\\s*\")([^\"]*)(\")", Pattern.CASE_INSENSITIVE);
+
+    /** What to print for a reply body: normally redacted and cut; in raw mode complete (only secret values hidden). */
+    private String shown(String body) {
+        if (!logRaw) return redact(body);
+        return body == null ? "null" : SECRET_JSON.matcher(body).replaceAll("$1***$3");
+    }
+
+    /** All reply headers in raw mode, otherwise only Orange's trace id. */
+    private String headersOf(HttpResponse<?> res) {
+        if (!logRaw) return "traceId=" + res.headers().firstValue("x-wso2-traceid").orElse("-");
+        return "headers=" + res.headers().map();
+    }
 
     /** Phone numbers inside a body are shortened to their last 4 digits. */
     private static final Pattern PHONE_JSON = Pattern.compile("(\"(?:subscriberMsisdn|channelUserMsisdn|msisdn)\"\\s*:\\s*\")(\\d*?)(\\d{4})(\")", Pattern.CASE_INSENSITIVE);
@@ -106,6 +120,7 @@ public class OrangeMoneyClient {
         if (blank(channelMsisdn)) missing.append(" channel-msisdn");
         if (blank(pin)) missing.append(" pin");
         if (blank(xAuthToken)) missing.append(" x-auth-token");
+        if (logRaw) log.warn("{}RAW LOGGING IS ON (orange.money.log-raw=true): Orange's replies are printed completely, with phone numbers. Switch it off when you are done.", TAG);
         log.info("{}configuration: enabled={} tokenUrl={} baseUrl={} notifUrl={} timeout={}s username={} password={} channelMsisdn={} pin={} xAuthToken={}",
                 TAG, enabled, tokenUrl, base(), blank(notifUrl) ? "(empty: Orange will not call back, we poll)" : notifUrl, timeoutSeconds,
                 set(username), set(password), phone(channelMsisdn), set(pin), set(xAuthToken));
@@ -184,8 +199,7 @@ public class OrangeMoneyClient {
                     .build();
             log.info("{}token: -> POST {} headers=[Authorization=Basic ***, Content-Type=application/x-www-form-urlencoded] body=grant_type=client_credentials", TAG, tokenUrl);
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-            log.info("{}token: <- HTTP {} in {} ms traceId={} body={}", TAG, res.statusCode(), System.currentTimeMillis() - t0,
-                    res.headers().firstValue("x-wso2-traceid").orElse("-"), redact(res.body()));
+            log.info("{}token: <- HTTP {} in {} ms {} body={}", TAG, res.statusCode(), System.currentTimeMillis() - t0, headersOf(res), shown(res.body()));
             if (res.statusCode() / 100 != 2) {
                 log.error("{}token: REFUSED by Orange (HTTP {}). Check username / password and the token address.", TAG, res.statusCode());
                 throw new OrangeMoneyException("Orange Money token request refused (HTTP " + res.statusCode() + ")");
@@ -232,15 +246,14 @@ public class OrangeMoneyClient {
                 log.info("{}{}: -> POST {} (attempt {}/2) headers=[Authorization=Bearer ***, X-AUTH-TOKEN=***{}] body={}", TAG, step, url, attempt + 1,
                         body != null ? ", Content-Type=application/json" : "", json == null ? "(none)" : redact(json));
                 HttpResponse<String> res = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
-                log.info("{}{}: <- HTTP {} in {} ms traceId={} body={}", TAG, step, res.statusCode(), System.currentTimeMillis() - t0,
-                        res.headers().firstValue("x-wso2-traceid").orElse("-"), redact(res.body()));
+                log.info("{}{}: <- HTTP {} in {} ms {} body={}", TAG, step, res.statusCode(), System.currentTimeMillis() - t0, headersOf(res), shown(res.body()));
                 if (res.statusCode() == 401 && attempt == 0) {
                     log.warn("{}{}: Orange refused the access token (401): getting a new one and trying once more", TAG, step);
                     synchronized (this) { cachedToken = null; }     // the token was refused: get a new one once
                     continue;
                 }
                 if (res.statusCode() / 100 != 2) {
-                    log.error("{}{}: REFUSED by Orange: HTTP {} on {} body={}", TAG, step, res.statusCode(), url.replaceAll("^https?://[^/]+", ""), redact(res.body()));
+                    log.error("{}{}: REFUSED by Orange: HTTP {} on {} body={}", TAG, step, res.statusCode(), url.replaceAll("^https?://[^/]+", ""), shown(res.body()));
                     throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")");
                 }
                 return res.body() == null || res.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(res.body());
