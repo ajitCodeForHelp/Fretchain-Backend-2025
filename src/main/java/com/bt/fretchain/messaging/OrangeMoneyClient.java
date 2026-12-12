@@ -131,6 +131,11 @@ public class OrangeMoneyClient {
         } catch (OrangeMoneyException e) {
             throw e;
         } catch (Exception e) {
+            // the reason (for example "PKIX path building failed" = the server does not trust Orange's certificate) helps the
+            // operator and holds no secret: it goes to the log, never to the customer
+            log.warn("Orange Money token request failed: {}: {}", e.getClass().getSimpleName(), e.getMessage());
+            Throwable root = e.getCause();
+            if (root != null) log.warn("  caused by {}: {}", root.getClass().getSimpleName(), root.getMessage());
             throw new OrangeMoneyException("Orange Money token request failed: " + e.getClass().getSimpleName());
         }
     }
