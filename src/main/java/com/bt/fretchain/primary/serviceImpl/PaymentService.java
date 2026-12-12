@@ -128,10 +128,13 @@ public class PaymentService {
             log.error("[Payment] top-up {} could NOT be started: {} (cause: {})", t.getReference(), e.getMessage(),
                     e.getCause() == null ? "-" : e.getCause().getClass().getName() + ": " + e.getCause().getMessage());
             t.setStatus(PaymentStatus.FAILED);
-            t.setMessage("Orange Money could not send the request. Please try again.");
+            // Orange 99051 "Beneficiaire introuvable": that number has no Orange Money account (or is not an Orange number)
+            boolean noAccount = "99051".equals(e.getProviderCode());
+            t.setMessage(noAccount ? "This number has no Orange Money account. Check the number and try again."
+                    : "Orange Money could not send the request. Please try again.");
             t.setCompletedAt(LocalDateTime.now());
             payments.save(t);
-            throw new BadRequestException("payment.failed");
+            throw new BadRequestException(noAccount ? "payment.number.noaccount" : "payment.failed");
         }
         return view(t);
     }

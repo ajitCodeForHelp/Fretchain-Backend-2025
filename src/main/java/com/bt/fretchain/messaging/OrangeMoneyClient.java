@@ -41,6 +41,18 @@ public class OrangeMoneyClient {
         public OrangeMoneyException(String message, Throwable cause) {
             super(message, cause);
         }
+
+        private String providerCode;
+
+        /** Orange's own code when it refused the request, for example "99051" (beneficiary not found); null otherwise. */
+        public String getProviderCode() {
+            return providerCode;
+        }
+
+        OrangeMoneyException withProviderCode(String code) {
+            this.providerCode = code;
+            return this;
+        }
     }
 
     /** What a status check tells. status is Orange's own word (SUCCESSFULL is spelled that way). */
@@ -254,7 +266,7 @@ public class OrangeMoneyClient {
                 }
                 if (res.statusCode() / 100 != 2) {
                     log.error("{}{}: REFUSED by Orange: HTTP {} on {} body={}", TAG, step, res.statusCode(), url.replaceAll("^https?://[^/]+", ""), shown(res.body()));
-                    throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")");
+                    throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")").withProviderCode(providerCodeOf(res.body()));
                 }
                 return res.body() == null || res.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(res.body());
             } catch (OrangeMoneyException e) {
@@ -269,6 +281,19 @@ public class OrangeMoneyClient {
         }
         log.error("{}{}: Orange refused the access token twice", TAG, step);
         throw new OrangeMoneyException("Orange Money refused the access token");
+    }
+
+    /** Orange's refusal text starts with its code: {"message":"99051 ::  Beneficiaire introuvable", ...}. Returns "99051", or null. */
+    private String providerCodeOf(String body) {
+        try {
+            JsonNode root = mapper.readTree(body);
+            String m = text(root, "message");
+            if (m != null && m.matches("^\\s*\\d+\\s*::.*")) return m.substring(0, m.indexOf(':')).trim();
+            String c = text(dataOf(root), "inittxnstatus");
+            return blank(c) ? null : c.trim();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The documentation wraps answers as {"succès":{"data":{...}}}; a live answer may be {"data":{...}}. Both are read. */
