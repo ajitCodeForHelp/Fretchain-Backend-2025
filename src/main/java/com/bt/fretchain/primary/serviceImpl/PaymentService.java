@@ -129,12 +129,15 @@ public class PaymentService {
                     e.getCause() == null ? "-" : e.getCause().getClass().getName() + ": " + e.getCause().getMessage());
             t.setStatus(PaymentStatus.FAILED);
             // Orange 99051 "Beneficiaire introuvable": that number has no Orange Money account (or is not an Orange number)
+            // Orange 60019 "Le solde du compte du payeur est insuffisant": the payer's Orange Money balance is too low
             boolean noAccount = "99051".equals(e.getProviderCode());
+            boolean lowBalance = "60019".equals(e.getProviderCode());
             t.setMessage(noAccount ? "This number has no Orange Money account. Check the number and try again."
+                    : lowBalance ? "Your Orange Money balance is too low for this amount. Add money to your Orange Money account and try again."
                     : "Orange Money could not send the request. Please try again.");
             t.setCompletedAt(LocalDateTime.now());
             payments.save(t);
-            throw new BadRequestException(noAccount ? "payment.number.noaccount" : "payment.failed");
+            throw new BadRequestException(noAccount ? "payment.number.noaccount" : lowBalance ? "payment.balance.low" : "payment.failed");
         }
         return view(t);
     }
