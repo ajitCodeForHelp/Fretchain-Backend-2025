@@ -24,7 +24,7 @@ import jakarta.annotation.PostConstruct;
  *   1. POST {token-url}                      OAuth2 client_credentials, basic auth (username:password) -> access_token
  *   2. POST {base-url}/mp/init               -> payToken
  *   3. POST {base-url}/mp/pay                -> the customer gets a prompt on the phone and confirms with the PIN
- *   4. POST {base-url}/mp/paymentstatus/{payToken} -> INITIATED | PENDING | SUCCESSFULL | FAILED | CANCELLED | EXPIRED
+ *   4. GET  {base-url}/mp/paymentstatus/{payToken} (a POST gets 405) -> INITIATED | PENDING | SUCCESSFULL | FAILED | CANCELLED | EXPIRED
  * Calls go from the server only (Orange refuses browsers). All credentials come from the environment; nothing here is logged
  * except the HTTP status and a short, secret-free message.
  */
@@ -51,6 +51,18 @@ public class OrangeMoneyClient {
 
         OrangeMoneyException withProviderCode(String code) {
             this.providerCode = code;
+            return this;
+        }
+
+        private int httpStatus;
+
+        /** The HTTP status Orange answered with, or 0 when there was no answer. */
+        public int getHttpStatus() {
+            return httpStatus;
+        }
+
+        OrangeMoneyException withHttpStatus(int status) {
+            this.httpStatus = status;
             return this;
         }
     }
@@ -183,7 +195,15 @@ public class OrangeMoneyClient {
     /** The state of a payment, straight from Orange (the only thing a credit may rely on). */
     public PaymentState status(String payToken) {
         log.info("{}status check: payToken={}", TAG, payToken);
-        JsonNode root = post("status", base() + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8), null);
+        String url = base() + "/mp/paymentstatus/" + URLEncoder.encode(payToken, StandardCharsets.UTF_8);
+        JsonNode root;
+        try {
+            root = send("status", "GET", url, null);      // Orange answers 405 to POST on this address: it is a GET
+        } catch (OrangeMoneyException e) {
+            if (e.getHttpStatus() != 405) throw e;
+            log.warn("{}status: GET was refused with 405, trying POST", TAG);
+            root = send("status", "POST", url, null);
+        }
         JsonNode d = dataOf(root);
         String status = text(d, "status");
         String message = firstNonBlank(text(d, "txnmessage"), text(d, "confirmtxnmessage"), text(root, "message"));
@@ -242,6 +262,11 @@ public class OrangeMoneyClient {
     }
 
     private JsonNode post(String step, String url, Map<String, Object> body) {
+        return send(step, "POST", url, body);
+    }
+
+    /** One call to Orange with the given HTTP method. Retries once with a new token when Orange refuses the old one. */
+    private JsonNode send(String step, String method, String url, Map<String, Object> body) {
         for (int attempt = 0; attempt < 2; attempt++) {
             long t0 = System.currentTimeMillis();
             try {
@@ -249,13 +274,15 @@ public class OrangeMoneyClient {
                         .header("Authorization", "Bearer " + token())
                         .header("X-AUTH-TOKEN", xAuthToken);
                 String json = null;
-                if (body != null) {
+                if ("GET".equals(method)) {
+                    b.GET();
+                } else if (body != null) {
                     json = mapper.writeValueAsString(body);
                     b.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json));
                 } else {
                     b.POST(HttpRequest.BodyPublishers.noBody());
                 }
-                log.info("{}{}: -> POST {} (attempt {}/2) headers=[Authorization=Bearer ***, X-AUTH-TOKEN=***{}] body={}", TAG, step, url, attempt + 1,
+                log.info("{}{}: -> {} {} (attempt {}/2) headers=[Authorization=Bearer ***, X-AUTH-TOKEN=***{}] body={}", TAG, step, method, url, attempt + 1,
                         body != null ? ", Content-Type=application/json" : "", json == null ? "(none)" : redact(json));
                 HttpResponse<String> res = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
                 log.info("{}{}: <- HTTP {} in {} ms {} body={}", TAG, step, res.statusCode(), System.currentTimeMillis() - t0, headersOf(res), shown(res.body()));
@@ -266,7 +293,7 @@ public class OrangeMoneyClient {
                 }
                 if (res.statusCode() / 100 != 2) {
                     log.error("{}{}: REFUSED by Orange: HTTP {} on {} body={}", TAG, step, res.statusCode(), url.replaceAll("^https?://[^/]+", ""), shown(res.body()));
-                    throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")").withProviderCode(providerCodeOf(res.body()));
+                    throw new OrangeMoneyException("Orange Money refused the request (HTTP " + res.statusCode() + ")").withProviderCode(providerCodeOf(res.body())).withHttpStatus(res.statusCode());
                 }
                 return res.body() == null || res.body().isBlank() ? mapper.createObjectNode() : mapper.readTree(res.body());
             } catch (OrangeMoneyException e) {
