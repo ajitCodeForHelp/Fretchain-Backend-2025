@@ -20,6 +20,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PlatformAccessService {
 
+    private static final Set<String> FINANCE_SETTINGS = Set.of("finance", "freight-pricing", "payment-methods");
+
     private final PanelAccessPolicy policy;
 
     public boolean isFullAdmin(SystemUser user) {
@@ -73,6 +75,10 @@ public class PlatformAccessService {
             return true;
         }
         Menu menu = Menu.forResource(parts[3]);
+        // the money settings live under /settings but belong to Finance, not to the general Settings menu
+        if ("settings".equals(parts[3]) && parts.length > 4 && FINANCE_SETTINGS.contains(parts[4])) {
+            menu = Menu.FINANCE;
+        }
         if (menu == null) {
             return false;   // unknown admin resource: full admins only
         }

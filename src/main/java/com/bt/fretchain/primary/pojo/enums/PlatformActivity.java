@@ -15,8 +15,14 @@ public enum PlatformActivity {
 
     // menu-group                    resources (path segment after /admin/api/)
     DASHBOARD_VIEW(Menu.DASHBOARD, Action.VIEW),
-    /** Revenue / payment figures on the dashboard (e.g. for an Accountant role). */
-    FINANCE_VIEW(Menu.FINANCE, Action.VIEW),
+    /**
+     * Money: revenue figures on the dashboard, wallets, payments, withdrawals, finance reports and the finance /
+     * freight-pricing / payment-method settings. VIEW reads them; EDIT adjusts a wallet, re-checks a payment and saves
+     * the rules; STATUS approves, rejects and pays withdrawals (e.g. for an Accountant role).
+     */
+    FINANCE_VIEW(Menu.FINANCE, Action.VIEW), FINANCE_EDIT(Menu.FINANCE, Action.EDIT), FINANCE_STATUS(Menu.FINANCE, Action.STATUS),
+    /** The dispatch board: who is free, auto-pick and the dispatch settings. Assigning an order also needs the order's EDIT. */
+    DISPATCH_VIEW(Menu.DISPATCH, Action.VIEW), DISPATCH_EDIT(Menu.DISPATCH, Action.EDIT),
     ORDER_VIEW(Menu.ORDER, Action.VIEW), ORDER_ADD(Menu.ORDER, Action.ADD), ORDER_EDIT(Menu.ORDER, Action.EDIT), ORDER_STATUS(Menu.ORDER, Action.STATUS),
     BANNER_VIEW(Menu.BANNER, Action.VIEW), BANNER_ADD(Menu.BANNER, Action.ADD), BANNER_EDIT(Menu.BANNER, Action.EDIT), BANNER_STATUS(Menu.BANNER, Action.STATUS),
     COUPON_VIEW(Menu.COUPON, Action.VIEW), COUPON_ADD(Menu.COUPON, Action.ADD), COUPON_EDIT(Menu.COUPON, Action.EDIT), COUPON_STATUS(Menu.COUPON, Action.STATUS),
@@ -35,8 +41,9 @@ public enum PlatformActivity {
     /** Admin-panel menus and the /admin/api resources each one covers. */
     public enum Menu {
         DASHBOARD("dashboard"),
-        FINANCE(),
-        ORDER("freight-order", "store-order", "dispatch", "order-alert"),
+        FINANCE("wallet", "withdrawal"),     // plus settings/finance, settings/freight-pricing, settings/payment-methods (see PlatformAccessService)
+        DISPATCH("dispatch"),
+        ORDER("freight-order", "store-order", "order-alert"),
         BANNER("banner"),
         COUPON("coupon"),
         CATEGORY("category", "sub-category"),
