@@ -133,8 +133,25 @@ public class FreightTripService {
         int trucks = trips.stream().mapToInt(Plan::truckIndex).max().orElse(0) + 1;
         boolean aligned = transport.size() == trucks;
         int ti = 0;
+        // helpers, workers, loading help and extra handling: on the first N trips only when the customer chose N, else on every trip
+        int labourTrips = n;
+        try {
+            if (parent.getPricingOptions() != null && !parent.getPricingOptions().isBlank()) {
+                int chosen = new com.fasterxml.jackson.databind.ObjectMapper().readTree(parent.getPricingOptions()).path("laborTrips").asInt(0);
+                if (chosen >= 1) labourTrips = Math.min(n, chosen);
+            }
+        } catch (Exception ignored) {
+            // an unreadable saved choice means "every trip"
+        }
+        java.util.Set<String> labourCodes = java.util.Set.of("HELPERS", "LABOUR", "LOADING_UNLOADING", "EXTENDED_HANDLING");
         for (FreightOrderCharge l : lines) {
-            if (aligned && "TRUCK_TRIPS".equals(l.getCode())) {
+            if (labourTrips < n && labourCodes.contains(l.getCode())) {
+                List<BigDecimal> piece = split(l.getAmount(), labourTrips);
+                BigDecimal[] byTrip = new BigDecimal[n];
+                Arrays.fill(byTrip, BigDecimal.ZERO);
+                for (int k = 0; k < labourTrips; k++) byTrip[k] = piece.get(k);
+                lineShares.add(Arrays.asList(byTrip));
+            } else if (aligned && "TRUCK_TRIPS".equals(l.getCode())) {
                 int truck = ti++;
                 List<Integer> mine = new ArrayList<>();
                 for (int i = 0; i < n; i++) if (trips.get(i).truckIndex() == truck) mine.add(i);

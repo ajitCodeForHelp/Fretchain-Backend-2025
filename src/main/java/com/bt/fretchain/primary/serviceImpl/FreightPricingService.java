@@ -94,6 +94,10 @@ public class FreightPricingService {
         double craneH = req.getCraneHours() != null ? req.getCraneHours() : fallbackHours;
         double trolleyH = req.getTrolleyHours() != null ? req.getTrolleyHours() : fallbackHours;
         LocalDateTime when = req.getPickupDateTime() == null ? LocalDateTime.now() : req.getPickupDateTime();
+        // mineral / bulk: people-based extras repeat on every trip, or on the first N trips the customer chose
+        int totalTrips = trucks.stream().mapToInt(Truck::trips).sum();
+        int labourTrips = !mineral || totalTrips <= 1 ? 1
+                : Math.min(totalTrips, Math.max(1, o.getLaborTrips() == null ? totalTrips : o.getLaborTrips()));
 
         Result res = FreightPriceCalculator.price(new FreightPriceCalculator.Input(
                 mineral, fare(vc), req.getDistanceKm(), req.getDropCount() == null ? 1 : req.getDropCount(), vc.getMultiDropCharges(), trucks,
@@ -103,7 +107,7 @@ public class FreightPricingService {
                 Boolean.TRUE.equals(req.getForkliftNeeded()), Boolean.TRUE.equals(req.getCraneNeeded()), Boolean.TRUE.equals(req.getTrolleyNeeded()),
                 Math.max(0, forkliftH), Math.max(0, craneH), Math.max(0, trolleyH),
                 Boolean.TRUE.equals(req.getDangerousGoods()) && !empty, Boolean.TRUE.equals(req.getTemperatureSensitive()), emergency,
-                isNight(when, rules), sp.getTaxPercentage(), rules));
+                isNight(when, rules), sp.getTaxPercentage(), rules, labourTrips));
 
         EstimateResponse out = new EstimateResponse();
         out.setAllowedExtras(allowed);
@@ -284,7 +288,7 @@ public class FreightPricingService {
     // ---------------------------------------------------------------- helpers
 
     private static Fare fare(VehicleCategory vc) {
-        return new Fare(vc.getBaseCharges(), vc.getBaseFare(), vc.getBaseKm(), vc.getPerKmFare());
+        return new Fare(vc.getBaseCharges(), vc.getBaseFare(), vc.getBaseKm(), vc.getPerKmFare(), vc.getMultiDropCharges());
     }
 
     private static BigDecimal sum(Result r, String... codes) {

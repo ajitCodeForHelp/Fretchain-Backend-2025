@@ -95,6 +95,9 @@ public class CustomerFreightOrderDTO {
 
         private Boolean emergency;
 
+        /** Mineral / bulk with several trips: helpers, workers, loading help and extra handling are needed on this many trips (the first ones). Empty = every trip. */
+        private Integer laborTrips;
+
         /** Mineral / bulk: each truck with its own vehicle category and its own number of trips. */
         private List<TruckLine> trucks;
     }

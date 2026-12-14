@@ -30,7 +30,7 @@ public final class FreightPriceCalculator {
     }
 
     /** Transport fares of one vehicle category. */
-    public record Fare(BigDecimal baseCharges, BigDecimal baseFare, Double baseKm, BigDecimal perKmFare) {
+    public record Fare(BigDecimal baseCharges, BigDecimal baseFare, Double baseKm, BigDecimal perKmFare, BigDecimal multiDropCharge) {
     }
 
     /** One truck of a mineral / bulk order: its own category (so its own rate) and its own number of trips. */
@@ -43,7 +43,9 @@ public final class FreightPriceCalculator {
             int helpers, boolean loadingUnloading, int workers, double handlingHours,
             boolean forklift, boolean crane, boolean trolley, double forkliftHours, double craneHours, double trolleyHours,
             boolean dangerousGoods, boolean temperatureSensitive, boolean emergency, boolean nightPickup,
-            BigDecimal vatPercent, FreightPricingSetting rules) {
+            BigDecimal vatPercent, FreightPricingSetting rules,
+            /** Mineral / bulk: on how many trips the people-based extras (helpers, workers, loading help, extra handling) are needed (all trips when it equals the number of trips). */
+            int labourTrips) {
     }
 
     public record Line(String code, String label, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount, boolean taxable) {
@@ -58,8 +60,11 @@ public final class FreightPriceCalculator {
         BigDecimal transportTotal = BigDecimal.ZERO;
 
         // ---- transport
+        int extraDropCount = Math.max(0, in.dropCount() - 1);
         if (in.mineral() && in.trucks() != null && !in.trucks().isEmpty()) {
             int n = 0;
+            BigDecimal dropAmount = BigDecimal.ZERO;
+            int dropUnits = 0;
             for (Truck t : in.trucks()) {
                 n++;
                 int trips = Math.max(0, t.trips());
@@ -70,6 +75,17 @@ public final class FreightPriceCalculator {
                             BigDecimal.valueOf(trips), unit, amount, true));
                     transportTotal = transportTotal.add(amount);
                 }
+                // every trip serves all the drop points, so every trip carries the extra-stop charge of its truck's category
+                if (extraDropCount > 0 && t.fare() != null && t.fare().multiDropCharge() != null && t.fare().multiDropCharge().signum() > 0) {
+                    dropAmount = dropAmount.add(t.fare().multiDropCharge().multiply(BigDecimal.valueOf((long) extraDropCount * trips)));
+                    dropUnits += extraDropCount * trips;
+                }
+            }
+            if (dropAmount.signum() > 0) {
+                BigDecimal a = xaf(dropAmount);
+                lines.add(new Line("MULTI_DROP", "Extra drop-off points (" + extraDropCount + (extraDropCount == 1 ? " extra stop" : " extra stops") + " on every trip)",
+                        BigDecimal.valueOf(dropUnits), xaf(dropAmount.divide(BigDecimal.valueOf(dropUnits), 2, java.math.RoundingMode.HALF_UP)), a, true));
+                transportTotal = transportTotal.add(a);
             }
         } else {
             BigDecimal transport = fee(in.fare(), in.distanceKm());
@@ -87,18 +103,21 @@ public final class FreightPriceCalculator {
         }
 
         // ---- helpers and handling
+        // On a mineral / bulk order the people-based extras are needed on every trip (or on the first N trips the customer chose)
+        int lt = Math.max(1, in.labourTrips());
+        String perTrip = lt > 1 ? " x " + lt + " trips" : "";
         if (in.helpers() > 0 && pos(r.getHelperFee())) {
-            lines.add(line("HELPERS", "Helpers", in.helpers(), r.getHelperFee()));
+            lines.add(line("HELPERS", "Helpers" + (lt > 1 ? " (" + in.helpers() + perTrip + ")" : ""), in.helpers() * lt, r.getHelperFee()));
         }
         if (in.loadingUnloading() && pos(r.getLoadingUnloadingFee())) {
-            lines.add(line("LOADING_UNLOADING", "Loading and unloading assistance", 1, r.getLoadingUnloadingFee()));
+            lines.add(line("LOADING_UNLOADING", "Loading and unloading assistance" + (lt > 1 ? " (" + lt + " trips)" : ""), lt, r.getLoadingUnloadingFee()));
         }
         if (in.workers() > 0 && pos(r.getLabourPerWorkerFee())) {
-            lines.add(line("LABOUR", "Manual labour", in.workers(), r.getLabourPerWorkerFee()));
+            lines.add(line("LABOUR", "Manual labour" + (lt > 1 ? " (" + in.workers() + perTrip + ")" : ""), in.workers() * lt, r.getLabourPerWorkerFee()));
         }
         if (in.handlingHours() > 0 && pos(r.getLabourHourlyRate())) {
-            double qty = in.handlingHours() * Math.max(1, in.workers());
-            lines.add(new Line("EXTENDED_HANDLING", "Extended handling time (" + trim(in.handlingHours()) + " h" + (in.workers() > 1 ? " x " + in.workers() + " workers" : "") + ")",
+            double qty = in.handlingHours() * Math.max(1, in.workers()) * lt;
+            lines.add(new Line("EXTENDED_HANDLING", "Extended handling time (" + trim(in.handlingHours()) + " h" + (in.workers() > 1 ? " x " + in.workers() + " workers" : "") + perTrip + ")",
                     BigDecimal.valueOf(qty), r.getLabourHourlyRate(), xaf(r.getLabourHourlyRate().multiply(BigDecimal.valueOf(qty))), true));
         }
         // ---- equipment
