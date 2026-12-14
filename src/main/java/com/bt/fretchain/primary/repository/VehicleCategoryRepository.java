@@ -21,6 +21,11 @@ public interface VehicleCategoryRepository extends
 
     Optional<VehicleCategory> findByNameFrIgnoreCaseAndDeletedFalse(String nameFr);
 
+    // lists, not Optional: the same name may legitimately exist for another order category, so more than one row can match
+    List<VehicleCategory> findAllByNameEnIgnoreCaseAndDeletedFalse(String nameEn);
+
+    List<VehicleCategory> findAllByNameFrIgnoreCaseAndDeletedFalse(String nameFr);
+
     List<VehicleCategory> findByActiveTrueAndDeletedFalseOrderBySortOrderAsc();
 
 

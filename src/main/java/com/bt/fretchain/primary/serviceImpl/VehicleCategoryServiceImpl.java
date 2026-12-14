@@ -325,37 +325,46 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
     private void validateDuplicate(
             VehicleCategoryDTO.SaveOrUpdate request
     ) {
-        vehicleCategoryRepository
-                .findByNameEnIgnoreCaseAndDeletedFalse(request.getNameEn().trim())
-                .ifPresent(v -> {
-                    throw new DuplicateResourceException("record.name.en.exists");
-                });
-
-        vehicleCategoryRepository
-                .findByNameFrIgnoreCaseAndDeletedFalse(request.getNameFr().trim())
-                .ifPresent(v -> {
-                    throw new DuplicateResourceException("record.name.fr.exists");
-                });
+        checkDuplicate(request, null);
     }
 
     private void validateDuplicateForUpdate(
             VehicleCategoryDTO.SaveOrUpdate request,
             VehicleCategory entity
     ) {
-        vehicleCategoryRepository
-                .findByNameEnIgnoreCaseAndDeletedFalse(request.getNameEn().trim())
-                .ifPresent(v -> {
-                    if (!v.getRecordId().equals(entity.getRecordId())) {
-                        throw new DuplicateResourceException("record.name.en.exists");
-                    }
-                });
-
-        vehicleCategoryRepository
-                .findByNameFrIgnoreCaseAndDeletedFalse(request.getNameFr().trim())
-                .ifPresent(v -> {
-                    if (!v.getRecordId().equals(entity.getRecordId())) {
-                        throw new DuplicateResourceException("record.name.fr.exists");
-                    }
-                });
+        checkDuplicate(request, entity);
     }
+
+    /**
+     * A name may be used once per vehicle type + order category + sub-category (for example "10 ton" can exist for
+     * Container and for Mineral). Several rows can share a name, so the lookup returns a list and the record being
+     * edited is left out; a single-result lookup threw "query did not return a unique result" on update.
+     */
+    private void checkDuplicate(VehicleCategoryDTO.SaveOrUpdate request, VehicleCategory self) {
+        boolean nameEnTaken = vehicleCategoryRepository
+                .findAllByNameEnIgnoreCaseAndDeletedFalse(request.getNameEn().trim())
+                .stream().anyMatch(v -> sameScope(v, request, self));
+        if (nameEnTaken) {
+            throw new DuplicateResourceException("record.name.en.exists");
+        }
+        boolean nameFrTaken = vehicleCategoryRepository
+                .findAllByNameFrIgnoreCaseAndDeletedFalse(request.getNameFr().trim())
+                .stream().anyMatch(v -> sameScope(v, request, self));
+        if (nameFrTaken) {
+            throw new DuplicateResourceException("record.name.fr.exists");
+        }
+    }
+
+    private static boolean sameScope(VehicleCategory other, VehicleCategoryDTO.SaveOrUpdate request, VehicleCategory self) {
+        if (self != null && other.getRecordId().equals(self.getRecordId())) {
+            return false;
+        }
+        return java.util.Objects.equals(uuidOf(other.getVehicleType() == null ? null : other.getVehicleType().getUuid()), blankToNull(request.getVehicleTypeUuid()))
+                && java.util.Objects.equals(other.getCategory() == null ? null : other.getCategory().getUuid(), blankToNull(request.getCategoryUuid()))
+                && java.util.Objects.equals(other.getSubCategory() == null ? null : other.getSubCategory().getUuid(), blankToNull(request.getSubCategoryUuid()));
+    }
+
+    private static String uuidOf(String v) { return v; }
+
+    private static String blankToNull(String v) { return v == null || v.isBlank() ? null : v; }
 }
