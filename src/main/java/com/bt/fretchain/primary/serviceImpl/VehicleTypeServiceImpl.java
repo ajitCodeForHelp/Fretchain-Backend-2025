@@ -119,6 +119,19 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
         );
     }
 
+    // the column names of the admin table are mapped to entity fields; anything unknown sorts by the default
+    private static final java.util.Map<String, String> SORT_FIELDS = java.util.Map.ofEntries(
+            java.util.Map.entry("nameEn", "nameEn"),
+            java.util.Map.entry("nameFr", "nameFr"),
+            java.util.Map.entry("active", "active"),
+            java.util.Map.entry("sortOrder", "sortOrder"),
+            java.util.Map.entry("createdAt", "createdAt"));
+
+    private static String sortField(String requested) {
+        String f = SORT_FIELDS.get(requested);
+        return f != null ? f : "sortOrder";
+    }
+
     private Pageable pageRequestCreate(
             VehicleTypeDTO.ListOrSearchData request
     ) {
@@ -133,7 +146,7 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
                             ? Sort.Direction.ASC
                             : Sort.Direction.DESC;
 
-            sort = Sort.by(direction, request.getSort().getField());
+            sort = Sort.by(direction, sortField(request.getSort().getField()));
         }
 
         return PageRequest.of(
@@ -159,7 +172,6 @@ public class VehicleTypeServiceImpl implements VehicleTypeService {
 
                 predicates.add(
                         cb.or(
-                                cb.like(cb.lower(root.get("code")), search),
                                 cb.like(cb.lower(root.get("nameEn")), search),
                                 cb.like(cb.lower(root.get("nameFr")), search)
                         )

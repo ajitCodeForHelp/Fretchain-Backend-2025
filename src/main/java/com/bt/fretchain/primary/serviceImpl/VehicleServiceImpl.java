@@ -229,6 +229,22 @@ public class VehicleServiceImpl implements VehicleService {
         entity.setVendor(vendor);
     }
 
+    // the column names of the admin table are mapped to entity fields; anything unknown sorts by the default
+    private static final java.util.Map<String, String> SORT_FIELDS = java.util.Map.ofEntries(
+            java.util.Map.entry("vehicleNumber", "vehicleNumber"),
+            java.util.Map.entry("rcNumber", "rcNumber"),
+            java.util.Map.entry("fitnessCertificateNumber", "fitnessCertificateNumber"),
+            java.util.Map.entry("chassisNumber", "chassisNumber"),
+            java.util.Map.entry("active", "active"),
+            java.util.Map.entry("verified", "verified"),
+            java.util.Map.entry("createdAt", "createdAt"),
+            java.util.Map.entry("vehicleCategoryNameEn", "vehicleCategory.nameEn"));
+
+    private static String sortField(String requested) {
+        String f = SORT_FIELDS.get(requested);
+        return f != null ? f : "createdAt";
+    }
+
     private Pageable pageRequestCreate(
             VehicleDTO.ListOrSearchData request
     ) {
@@ -243,7 +259,7 @@ public class VehicleServiceImpl implements VehicleService {
                             ? Sort.Direction.ASC
                             : Sort.Direction.DESC;
 
-            sort = Sort.by(direction, request.getSort().getField());
+            sort = Sort.by(direction, sortField(request.getSort().getField()));
         }
 
         return PageRequest.of(
@@ -260,12 +276,11 @@ public class VehicleServiceImpl implements VehicleService {
 
             List<Predicate> predicates = new ArrayList<>();
 
-            // fetch joins only for the data query (the page count query cannot fetch)
+            // fetch joins only for the data query (the page count query cannot fetch); they are to-one, so no DISTINCT is needed
             if (query.getResultType() != Long.class && query.getResultType() != long.class) {
                 root.fetch("vehicleCategory", JoinType.LEFT);
                 root.fetch("vendor", JoinType.LEFT);
                 root.fetch("driver", JoinType.LEFT);
-                query.distinct(true);
             }
 
             predicates.add(cb.equal(root.get("deleted"), false));

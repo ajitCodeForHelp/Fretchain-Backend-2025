@@ -186,6 +186,22 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
         }
     }
 
+    // the column names of the admin table are mapped to entity fields; anything unknown sorts by the default
+    private static final java.util.Map<String, String> SORT_FIELDS = java.util.Map.ofEntries(
+            java.util.Map.entry("nameEn", "nameEn"),
+            java.util.Map.entry("nameFr", "nameFr"),
+            java.util.Map.entry("active", "active"),
+            java.util.Map.entry("sortOrder", "sortOrder"),
+            java.util.Map.entry("createdAt", "createdAt"),
+            java.util.Map.entry("vehicleTypeNameEn", "vehicleType.nameEn"),
+            java.util.Map.entry("categoryNameEn", "category.nameEn"),
+            java.util.Map.entry("subCategoryNameEn", "subCategory.nameEn"));
+
+    private static String sortField(String requested) {
+        String f = SORT_FIELDS.get(requested);
+        return f != null ? f : "sortOrder";
+    }
+
     private Pageable pageRequestCreate(
             VehicleCategoryDTO.ListOrSearchData request
     ) {
@@ -200,7 +216,7 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
                             ? Sort.Direction.ASC
                             : Sort.Direction.DESC;
 
-            sort = Sort.by(direction, request.getSort().getField());
+            sort = Sort.by(direction, sortField(request.getSort().getField()));
         }
 
         return PageRequest.of(
@@ -217,11 +233,12 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
 
             List<Predicate> predicates = new ArrayList<>();
 
-            root.fetch("vehicleType", JoinType.LEFT);
-            root.fetch("category", JoinType.LEFT);
-            root.fetch("subCategory", JoinType.LEFT);
-
-            query.distinct(true);
+            // fetch joins only for the data query (the page count query cannot fetch); they are to-one, so no DISTINCT is needed
+            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
+                root.fetch("vehicleType", JoinType.LEFT);
+                root.fetch("category", JoinType.LEFT);
+                root.fetch("subCategory", JoinType.LEFT);
+            }
 
             predicates.add(cb.equal(root.get("deleted"), false));
 
@@ -233,9 +250,7 @@ public class VehicleCategoryServiceImpl implements VehicleCategoryService {
                 predicates.add(
                         cb.or(
                                 cb.like(cb.lower(root.get("nameEn")), search),
-                                cb.like(cb.lower(root.get("nameFr")), search),
-                                cb.like(cb.lower(root.get("subTitleEn")), search),
-                                cb.like(cb.lower(root.get("subTitleFr")), search)
+                                cb.like(cb.lower(root.get("nameFr")), search)
                         )
                 );
             }
