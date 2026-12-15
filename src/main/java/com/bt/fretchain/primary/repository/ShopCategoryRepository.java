@@ -50,4 +50,7 @@ public interface ShopCategoryRepository
         ORDER BY c.displayOrder ASC, c.nameEn ASC
         """)
     List<ShopCategory> findActiveByShopId(@Param("shopId") Long shopId);
+
+    /** Bulk upload: every category of a shop, to match the names of an Excel file. */
+    java.util.List<ShopCategory> findByShop_RecordIdAndDeletedFalse(Long shopId);
 }

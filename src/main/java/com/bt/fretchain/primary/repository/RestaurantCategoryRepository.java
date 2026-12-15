@@ -50,4 +50,6 @@ public interface RestaurantCategoryRepository
         ORDER BY c.displayOrder ASC, c.nameEn ASC
         """)
     List<RestaurantCategory> findActiveByRestaurantId(@Param("restaurantId") Long restaurantId);
+
+    java.util.List<RestaurantCategory> findByRestaurant_RecordIdAndDeletedFalse(Long restaurantId);
 }

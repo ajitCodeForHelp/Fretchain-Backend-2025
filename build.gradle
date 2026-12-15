@@ -56,7 +56,10 @@ dependencies {
     implementation 'com.cloudinary:cloudinary-http44:1.29.0'
 
     // Commons IO
-    implementation 'commons-io:commons-io:2.6'
+    implementation 'commons-io:commons-io:2.15.1'   // the Excel library needs a newer commons-io
+
+    // Excel files: the items / dishes upload and its template
+    implementation 'org.apache.poi:poi-ooxml:5.2.5'
 
     // Firebase
     implementation 'com.google.firebase:firebase-admin:9.2.0'

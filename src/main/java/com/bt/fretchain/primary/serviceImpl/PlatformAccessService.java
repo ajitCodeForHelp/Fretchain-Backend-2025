@@ -91,7 +91,7 @@ public class PlatformAccessService {
                 return Action.VIEW;
             case "POST":
                 if (path.endsWith("/list") || path.contains("/list/")) return Action.VIEW;
-                if (path.endsWith("/save")) return Action.ADD;
+                if (path.endsWith("/save") || path.endsWith("/import")) return Action.ADD;
                 return Action.EDIT;
             case "PUT":
                 return Action.EDIT;

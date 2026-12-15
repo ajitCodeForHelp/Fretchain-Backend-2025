@@ -73,4 +73,6 @@ public interface RestaurantItemRepository
         ORDER BY i.featured DESC, i.displayOrder ASC, i.nameEn ASC
         """)
     List<RestaurantItem> findVisibleMenuItems(@Param("restaurantId") Long restaurantId);
+
+    java.util.List<RestaurantItem> findByRestaurant_RecordIdAndDeletedFalse(Long restaurantId);
 }

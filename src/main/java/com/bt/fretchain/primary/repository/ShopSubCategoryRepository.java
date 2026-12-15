@@ -39,4 +39,6 @@ public interface ShopSubCategoryRepository
         ORDER BY sc.displayOrder ASC, sc.nameEn ASC
         """)
     List<ShopSubCategory> findActiveByShopId(@Param("shopId") Long shopId);
+
+    java.util.List<ShopSubCategory> findByShop_RecordIdAndDeletedFalse(Long shopId);
 }

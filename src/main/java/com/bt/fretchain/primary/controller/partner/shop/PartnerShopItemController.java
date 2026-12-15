@@ -13,6 +13,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import com.bt.fretchain.primary.importer.StoreItemImportService;
 
 /** Shop login: own items. The shop always comes from the logged-in user. */
 @RestController
@@ -20,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class PartnerShopItemController extends _BaseController {
 
+    private final StoreItemImportService importer;
     private final ShopItemService service;
     private final ShopAccessService access;
     private final PartnerRequestValidator validator;
@@ -73,5 +78,24 @@ public class PartnerShopItemController extends _BaseController {
 
     private ResponseEntity<ResponseData> ok(Object data, String message) {
         return ResponseEntity.ok(ResponseData.builder().statusCode(200).message(message).data(data).build());
+    }
+
+    /** The Excel file to fill in: one row per item. */
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        access.require(getLoggedInUser(), ShopActivity.ITEM_ADD);
+        byte[] bytes = importer.template(false);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"items-template.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bytes);
+    }
+
+    /** Upload the filled Excel file: items are created, rows that cannot be saved are listed with the reason. */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ResponseData> importItems(@RequestPart("file") MultipartFile file) {
+        SystemUser user = getLoggedInUser();
+        ShopStaff staff = access.require(user, ShopActivity.ITEM_ADD);
+        return ok(importer.importItems(false, staff.getShop().getUuid(), file, user), "record.saved");
     }
 }

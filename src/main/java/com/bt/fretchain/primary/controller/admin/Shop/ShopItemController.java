@@ -9,12 +9,17 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import com.bt.fretchain.primary.importer.StoreItemImportService;
 
 @RestController
 @RequestMapping("/admin/api/shop-item")
 @RequiredArgsConstructor
 public class ShopItemController extends _BaseController {
 
+    private final StoreItemImportService importer;
     private final ShopItemService service;
 
     @PostMapping("/save")
@@ -76,5 +81,22 @@ public class ShopItemController extends _BaseController {
                 .statusCode(200)
                 .message("status.updated")
                 .build());
+    }
+
+    /** The Excel file to fill in: one row per item. */
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] bytes = importer.template(false);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"items-template.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bytes);
+    }
+
+    /** Upload the filled Excel file: items are created, rows that cannot be saved are listed with the reason. */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ResponseData> importItems(@RequestParam String shopUuid, @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(ResponseData.builder().statusCode(200).message("record.saved")
+                .data(importer.importItems(false, shopUuid, file, getLoggedInUser())).build());
     }
 }

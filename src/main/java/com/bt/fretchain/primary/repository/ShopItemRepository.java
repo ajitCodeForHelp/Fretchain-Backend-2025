@@ -64,4 +64,7 @@ public interface ShopItemRepository
         GROUP BY c.recordId, sc.recordId
         """)
     List<Object[]> countVisibleItemsByCategory(@Param("shopId") Long shopId);
+
+    /** Bulk upload: the items a shop already has (to skip duplicates). */
+    java.util.List<ShopItem> findByShop_RecordIdAndDeletedFalse(Long shopId);
 }
