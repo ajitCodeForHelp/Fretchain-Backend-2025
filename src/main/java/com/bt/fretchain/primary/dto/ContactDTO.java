@@ -9,7 +9,7 @@ public class ContactDTO {
     @Getter
     @Setter
     public static class Request {
-        /** CONTACT (default) | QUOTE | PARTNER */
+        /** CONTACT (default) | QUOTE | PARTNER | NEWSLETTER */
         private String type;
         private String name;
         private String email;

@@ -4,6 +4,8 @@ import com.bt.fretchain.exception.BadRequestException;
 import com.bt.fretchain.primary.pojo.*;
 import com.bt.fretchain.primary.pojo.enums.OrderStatus;
 import com.bt.fretchain.primary.pojo.enums.StoreOrderStatus;
+import com.bt.fretchain.primary.pojo.enums.AddressRole;
+import com.bt.fretchain.primary.repository.FreightOrderAddressRepository;
 import com.bt.fretchain.primary.repository.FreightOrderRepository;
 import com.bt.fretchain.primary.repository.FreightOrderStatusLogRepository;
 import com.bt.fretchain.primary.repository.StoreOrderRepository;
@@ -25,6 +27,7 @@ public class PublicSiteService {
 
     private final VehicleCategoryRepository vehicleCategories;
     private final FreightOrderRepository freightOrders;
+    private final FreightOrderAddressRepository freightAddresses;
     private final FreightOrderStatusLogRepository freightLogs;
     private final StoreOrderRepository storeOrders;
     private final FileUploadService fileUpload;
@@ -113,9 +116,7 @@ public class PublicSiteService {
 
     private Map<String, Object> trackFreight(FreightOrder o, String mobile) {
         boolean ok = o.getCustomer() != null && sameMobile(o.getCustomer().getMobile(), mobile);
-        List<FreightOrderAddress> addrs = new ArrayList<>();
-        if (o.getPickupAddress() != null) addrs.add(o.getPickupAddress());
-        if (o.getDropAddresses() != null) addrs.addAll(o.getDropAddresses());
+        List<FreightOrderAddress> addrs = freightAddresses.findByFreightOrderOrderBySequenceNoAsc(o);
         if (!ok) ok = addrs.stream().anyMatch(a -> sameMobile(a.getContactNumber(), mobile));
         if (!ok) return null;
 
@@ -127,7 +128,8 @@ public class PublicSiteService {
             case DELIVERED -> 3;
             default -> 0;
         };
-        List<FreightOrderAddress> drops = o.getDropAddresses() == null ? List.of() : o.getDropAddresses();
+        FreightOrderAddress pickupAddr = addrs.stream().filter(a -> a.getAddressRole() == AddressRole.PICKUP).findFirst().orElse(o.getPickupAddress());
+        List<FreightOrderAddress> drops = addrs.stream().filter(a -> a.getAddressRole() == AddressRole.DROP).toList();
         FreightOrderAddress drop = drops.isEmpty() ? null : drops.get(Math.min(Math.max(o.getCurrentDropIndex() == null ? 0 : o.getCurrentDropIndex(), 0), drops.size() - 1));
 
         List<Map<String, Object>> timeline = new ArrayList<>();
@@ -138,11 +140,11 @@ public class PublicSiteService {
             timeline.add(t);
         }
         Map<String, Object> r = base("FREIGHT", o.getOrderNumber(), st.name(), stage, cancelled);
-        r.put("from", place(o.getPickupAddress() == null ? null : o.getPickupAddress().getFullAddress()));
+        r.put("from", place(pickupAddr == null ? null : pickupAddr.getFullAddress()));
         r.put("to", place(drop == null ? null : drop.getFullAddress()));
         r.put("etaMinutes", o.getEstimatedTimeMinutes());
         r.put("distanceKm", o.getDistanceKm());
-        r.put("pickup", o.getPickupAddress() == null ? null : point(o.getPickupAddress().getLatitude(), o.getPickupAddress().getLongitude()));
+        r.put("pickup", pickupAddr == null ? null : point(pickupAddr.getLatitude(), pickupAddr.getLongitude()));
         r.put("drop", drop == null ? null : point(drop.getLatitude(), drop.getLongitude()));
         r.put("trips", o.getTripsTotal());
         r.put("timeline", timeline);

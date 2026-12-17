@@ -111,6 +111,7 @@ public class ContactMailer {
     private static String label(String type) {
         if ("QUOTE".equals(type)) return "Quote request";
         if ("PARTNER".equals(type)) return "Partner enquiry";
+        if ("NEWSLETTER".equals(type)) return "Newsletter sign-up";
         return "Message";
     }
 
